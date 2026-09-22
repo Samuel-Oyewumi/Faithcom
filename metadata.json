@@ -1,0 +1,10 @@
+{
+  "name": "Faithcom",
+  "description": "Scripture and Confession, In Your Own Voice. A spiritual companion app.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

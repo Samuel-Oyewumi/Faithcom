@@ -1,0 +1,410 @@
+import { useState, useEffect, useRef } from 'react';
+import { Menu, UserCircle, Play, Pause, RotateCcw, RotateCw, Repeat, MoreHorizontal, Moon, X, Volume2, Plus, Loader2 } from 'lucide-react';
+import { ScreenType } from '../types';
+import { getConfessions, Confession } from '../lib/confessionsStore';
+
+interface ConfessionScreenProps {
+  onNavigate: (screen: ScreenType) => void;
+}
+
+
+
+export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
+  const [CONFESSIONS, setCONFESSIONS] = useState<Record<string, Confession>>({});
+  useEffect(() => {
+    setCONFESSIONS(getConfessions());
+  }, []);
+  
+  const [activeCategory, setActiveCategory] = useState<string>('all');
+
+  const [activeConfession, setActiveConfession] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [isLooping, setIsLooping] = useState(false);
+  
+  const [isGeneratingTTS, setIsGeneratingTTS] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [totalDuration, setTotalDuration] = useState(0);
+  
+  // Sleep Timer & Speed State
+  const [sleepTimer, setSleepTimer] = useState<number | null>(null);
+  const [sleepTimerRemaining, setSleepTimerRemaining] = useState<number | null>(null);
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(() => {
+    const saved = localStorage.getItem('faithcom-playback-speed');
+    return saved ? parseFloat(saved) : 1;
+  });
+  const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+
+  // Persist speed
+  useEffect(() => {
+    localStorage.setItem('faithcom-playback-speed', String(playbackSpeed));
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed]);
+
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    if (isPlaying) {
+      interval = setInterval(() => {
+        // Handle Sleep Timer
+        setSleepTimerRemaining((prev) => {
+          if (prev === null) return null;
+          if (prev <= 1) {
+            setIsPlaying(false);
+            if (audioRef.current) audioRef.current.pause();
+            setSleepTimer(null);
+            return null;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => clearInterval(interval);
+  }, [isPlaying, sleepTimer]);
+
+  const handleTimeUpdate = () => {
+    if (audioRef.current) {
+      setCurrentTime(audioRef.current.currentTime);
+    }
+  };
+
+  const handleAudioEnded = () => {
+    if (isLooping && audioRef.current) {
+      audioRef.current.currentTime = 0;
+      audioRef.current.play();
+    } else {
+      setIsPlaying(false);
+      setCurrentTime(totalDuration);
+    }
+  };
+
+  const handleSleepTimerSelect = (minutes: number | null) => {
+    setSleepTimer(minutes);
+    setSleepTimerRemaining(minutes !== null ? minutes * 60 : null);
+  };
+
+  const formatTime = (time: number) => {
+    const m = Math.floor(time / 60);
+    const s = Math.floor(time % 60);
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  };
+
+  const progressPercent = totalDuration > 0 ? Math.min(100, (currentTime / totalDuration) * 100) : 0;
+
+  const handlePlay = async (id: string) => {
+    if (activeConfession === id) {
+      if (isPlaying) {
+        setIsPlaying(false);
+        if (audioRef.current) audioRef.current.pause();
+      } else {
+        if (audioRef.current) audioRef.current.play();
+        setIsPlaying(true);
+      }
+    } else {
+      const provider = localStorage.getItem('faithcom-dev-provider') || 'elevenlabs';
+      const voiceId = provider === 'fish' ? localStorage.getItem('faithcom-fish-voice-id') : localStorage.getItem('faithcom-voice-id');
+      if (!voiceId) {
+        alert("Please clone your voice first.");
+        onNavigate('clone');
+        return;
+      }
+
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.removeAttribute('src');
+        audioRef.current.load();
+      }
+
+      setActiveConfession(id);
+      setCurrentTime(0);
+      setIsGeneratingTTS(true);
+
+      const confessionObj = CONFESSIONS[id as keyof typeof CONFESSIONS];
+      const text = confessionObj ? confessionObj.text : 'I am a new creation in Christ.';
+
+      try {
+        const provider = localStorage.getItem('faithcom-dev-provider') || 'elevenlabs';
+        const endpoint = provider === 'fish' ? '/api/voice/generate-fish' : '/api/voice/generate';
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ voiceId, text, contentId: id })
+        });
+        
+        if (!res.ok) throw new Error("Failed to generate TTS");
+        const data = await res.json();
+        
+        if (audioRef.current) {
+          audioRef.current.src = data.audioBase64;
+          audioRef.current.playbackRate = playbackSpeed;
+          
+          audioRef.current.onloadedmetadata = () => {
+            setTotalDuration(audioRef.current!.duration);
+          };
+
+          audioRef.current.play();
+          setIsPlaying(true);
+        }
+      } catch (e) {
+        console.error(e);
+        alert("Failed to generate voice.");
+        setActiveConfession(null);
+      } finally {
+        setIsGeneratingTTS(false);
+      }
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-brand-light-bg dark:bg-brand-bg pb-32">
+      {/* Header */}
+      <header className="flex justify-between items-center p-6">
+        <button onClick={() => onNavigate('settings')} className="text-brand-amber"><Menu className="w-6 h-6" /></button>
+        <h1 className="text-xl font-serif text-brand-amber">Faithcom</h1>
+        <button onClick={() => onNavigate('profile')} className="text-brand-amber"><UserCircle className="w-6 h-6" /></button>
+      </header>
+
+      <main className="px-6 flex flex-col items-center relative">
+        {/* Title */}
+        <div className="text-center mt-2 mb-8 relative">
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-48 bg-brand-amber/5 blur-[60px] rounded-full pointer-events-none"></div>
+          <h2 className="text-5xl font-serif text-brand-light-text dark:text-white leading-tight mb-4 relative z-10">Confession<br />Library</h2>
+          <p className="text-brand-text-muted text-sm max-w-sm relative z-10">
+            Speak truth over your life. These personalized confessions are designed for spoken meditation, shifting your focus toward renewal and strength.
+          </p>
+        </div>
+
+        {/* Filters & Actions */}
+        <div className="w-full max-w-md flex gap-3 overflow-x-auto pb-4 mb-4 scrollbar-hide">
+          <button 
+            onClick={() => onNavigate('create-confession')}
+            className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-amber text-black text-sm font-bold shadow-[0_0_15px_rgba(201,117,43,0.3)] hover:scale-105 transition-transform"
+          >
+            <Plus className="w-4 h-4" /> New
+          </button>
+          <button className="flex-shrink-0 px-5 py-2 rounded-full bg-brand-light-surface dark:bg-brand-surface border border-brand-amber text-brand-amber text-sm font-medium">All</button>
+          <button className="flex-shrink-0 px-5 py-2 rounded-full bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 text-brand-text-muted text-sm font-medium hover:text-brand-light-text dark:text-white transition-colors">Identity</button>
+          <button className="flex-shrink-0 px-5 py-2 rounded-full bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 text-brand-text-muted text-sm font-medium hover:text-brand-light-text dark:text-white transition-colors">Healing</button>
+          <button className="flex-shrink-0 px-5 py-2 rounded-full bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 text-brand-text-muted text-sm font-medium hover:text-brand-light-text dark:text-white transition-colors">Provision</button>
+        </div>
+
+        {/* Confession List */}
+        <div className="w-full max-w-md space-y-4 relative z-10">
+          {(Object.values(CONFESSIONS) as Confession[])
+            .filter(c => activeCategory === 'all' || c.category === activeCategory)
+            .map((confession, index) => {
+              if (index === 0) {
+                // Card 1 styling
+                return (
+                  <div key={confession.id} className="bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 p-6 rounded-2xl relative overflow-hidden group">
+                    <div className="absolute -left-10 -top-10 w-32 h-32 bg-brand-amber/10 blur-[40px] rounded-full pointer-events-none"></div>
+                    
+                    <button 
+                      onClick={() => handlePlay(confession.id)}
+                      disabled={isGeneratingTTS && activeConfession === confession.id}
+                      className="w-12 h-12 bg-brand-amber rounded-full flex items-center justify-center mb-6 hover:scale-105 transition-transform shadow-[0_0_15px_rgba(201,117,43,0.2)] disabled:opacity-50"
+                    >
+                      {activeConfession === confession.id && isGeneratingTTS ? (
+                        <Loader2 className="w-5 h-5 text-black animate-spin" />
+                      ) : activeConfession === confession.id && isPlaying ? (
+                        <Pause className="w-5 h-5 text-black fill-current" />
+                      ) : (
+                        <Play className="w-5 h-5 text-black ml-1 fill-current" />
+                      )}
+                    </button>
+                    
+                    <p className="text-[10px] tracking-widest uppercase text-brand-amber font-bold mb-2">{confession.category}</p>
+                    <h3 className="text-2xl font-serif text-brand-light-text dark:text-white mb-3">{confession.title}</h3>
+                    <p className="text-brand-text-muted italic text-sm mb-8 line-clamp-2">
+                      "{confession.text.substring(0, 70)}..."
+                    </p>
+                    
+                    <div className="flex justify-between items-center text-xs text-brand-text-muted mb-2">
+                      <span>{activeConfession === confession.id ? `${Math.floor(progressPercent)}% Complete` : '0% Complete'}</span>
+                      <span>Not started</span>
+                    </div>
+                    <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1">
+                      <div className="bg-brand-amber h-1 rounded-full transition-all" style={{ width: activeConfession === confession.id ? `${progressPercent}%` : '0%' }}></div>
+                    </div>
+                  </div>
+                );
+              } else {
+                // Secondary styling
+                return (
+                  <div key={confession.id} onClick={() => handlePlay(confession.id)} className="bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 p-6 rounded-2xl flex flex-col justify-between cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+                    <div className="flex justify-between items-start mb-12">
+                      <div>
+                        <p className="text-[10px] tracking-widest uppercase text-brand-amber font-bold mb-2">{confession.category}</p>
+                        <h3 className="text-xl font-serif text-brand-light-text dark:text-white">{confession.title}</h3>
+                      </div>
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); handlePlay(confession.id); }}
+                        disabled={isGeneratingTTS && activeConfession === confession.id}
+                        className="w-10 h-10 rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center text-brand-amber hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                      >
+                        {activeConfession === confession.id && isGeneratingTTS ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : activeConfession === confession.id && isPlaying ? (
+                          <Pause className="w-4 h-4 fill-current" />
+                        ) : (
+                          <Play className="w-4 h-4 ml-0.5 fill-current" />
+                        )}
+                      </button>
+                    </div>
+                    
+                    <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-0.5 mb-2 relative"> 
+                       <div className="absolute top-0 left-0 bottom-0 bg-brand-amber rounded-full" style={{ width: activeConfession === confession.id ? `${progressPercent}%` : '0%' }}></div>
+                    </div>
+                    <p className="text-brand-text-muted text-xs">Not started</p>
+                  </div>
+                );
+              }
+            })}
+        </div>
+
+        {/* Dynamic spacer to prevent the floating player from hiding the last cards */}
+          {activeConfession && <div className="h-40 w-full" aria-hidden="true" />}
+
+        {/* Global Player Overlay */}
+        {activeConfession && (
+          <div className="fixed bottom-20 left-4 right-4 md:left-auto md:right-auto md:w-full md:max-w-md bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-2xl z-50 animate-in slide-in-from-bottom-10">
+            <button 
+              onClick={() => setActiveConfession(null)} 
+              className="absolute top-4 right-4 text-brand-text-muted hover:text-brand-light-text dark:hover:text-white"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            
+            <div className="flex items-center gap-3 mb-4 pr-6">
+              <div className="w-10 h-10 rounded-full bg-brand-amber/10 flex items-center justify-center text-brand-amber">
+                <Volume2 className="w-5 h-5" />
+              </div>
+              <div className="overflow-hidden">
+                <p className="text-brand-light-text dark:text-white text-sm font-medium truncate">
+                  {activeConfession === 'identity-1' ? 'I am a New Creation' : 
+                   activeConfession === 'peace-1' ? 'Rest in the Storm' :
+                   activeConfession === 'provision-1' ? 'Abundant Grace' : 'Restoration'}
+                </p>
+                <p className="text-brand-text-muted text-xs truncate">Confession</p>
+              </div>
+            </div>
+
+            {/* Progress */}
+            <div className="flex items-center gap-3 mb-4">
+              <span className="text-brand-text-muted text-xs w-8 text-right shrink-0">{formatTime(currentTime)}</span>
+              <div className="flex-1 h-1 bg-slate-200 dark:bg-slate-800 rounded-full relative">
+                <div className="absolute top-0 left-0 bottom-0 bg-brand-amber rounded-full" style={{ width: `${progressPercent}%` }}></div>
+                <div className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-brand-amber rounded-full shadow-[0_0_10px_rgba(201,117,43,0.5)] transition-all" style={{ left: `calc(${progressPercent}% - 6px)` }}></div>
+              </div>
+              <span className="text-brand-text-muted text-xs w-8 relative shrink-0">
+                {formatTime(totalDuration)}
+                {(isLooping || sleepTimer !== null) && (
+                  <span className="absolute -top-4 right-0 text-[9px] text-brand-amber tracking-wider uppercase font-bold whitespace-nowrap flex items-center gap-1">
+                    {sleepTimer !== null && (
+                      <span className="flex items-center">
+                        <Moon className="w-2.5 h-2.5 mr-0.5" />
+                        {Math.ceil((sleepTimerRemaining || 0) / 60)}m
+                      </span>
+                    )}
+                    {isLooping && sleepTimer !== null && <span className="opacity-50">•</span>}
+                    {isLooping && 'LOOP'}
+                  </span>
+                )}
+              </span>
+            </div>
+
+            {/* Controls */}
+            <div className="flex items-center justify-center gap-6">
+              <button onClick={() => { if (audioRef.current) audioRef.current.currentTime -= 10; }} className="text-brand-text-muted hover:text-brand-light-text dark:hover:text-white transition-colors relative">
+                <RotateCcw className="w-5 h-5" />
+                <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold mt-0.5">10</span>
+              </button>
+              
+              <button 
+                onClick={() => {
+                  if (activeConfession) handlePlay(activeConfession);
+                }}
+                disabled={isGeneratingTTS}
+                className="w-12 h-12 bg-brand-amber rounded-full flex items-center justify-center hover:scale-105 transition-transform shadow-[0_0_15px_rgba(201,117,43,0.2)] disabled:opacity-50"
+              >
+                {isGeneratingTTS ? (
+                  <Loader2 className="w-5 h-5 text-black animate-spin" />
+                ) : isPlaying ? (
+                  <Pause className="w-5 h-5 text-black fill-current" />
+                ) : (
+                  <Play className="w-5 h-5 text-black fill-current ml-1" />
+                )}
+              </button>
+              
+              <audio ref={audioRef} onTimeUpdate={handleTimeUpdate} onEnded={handleAudioEnded} className="hidden" />
+              
+              <button onClick={() => { if (audioRef.current) audioRef.current.currentTime += 10; }} className="text-brand-text-muted hover:text-brand-light-text dark:hover:text-white transition-colors relative">
+                <RotateCw className="w-5 h-5" />
+                <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold mt-0.5">10</span>
+              </button>
+
+              <button 
+                onClick={() => setIsLooping(!isLooping)}
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${isLooping ? 'bg-brand-amber text-black' : 'text-brand-text-muted hover:text-brand-light-text dark:hover:text-white opacity-50'}`}
+              >
+                <Repeat className="w-4 h-4" />
+              </button>
+
+              <div className="relative">
+                <button
+                  onClick={() => setShowOptionsMenu(!showOptionsMenu)}
+                  className="w-10 h-10 rounded-full flex items-center justify-center transition-colors text-brand-text-muted hover:text-brand-light-text dark:hover:text-white opacity-50 relative"
+                >
+                  <MoreHorizontal className="w-5 h-5" />
+                  {sleepTimer !== null && (
+                    <span className="absolute top-1 right-1 w-2 h-2 bg-brand-amber rounded-full"></span>
+                  )}
+                </button>
+                
+                {showOptionsMenu && (
+                  <div className="absolute bottom-full right-0 mb-2 w-48 bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-50 overflow-hidden text-sm">
+                    <div className="p-3 border-b border-slate-200 dark:border-slate-800/50">
+                      <p className="text-xs text-brand-text-muted uppercase tracking-wider mb-2 font-bold px-2">Playback Speed</p>
+                      <div className="flex flex-wrap gap-1">
+                        {[0.5, 0.75, 1, 1.25, 1.5, 2].map(speed => (
+                          <button
+                            key={speed}
+                            onClick={() => { setPlaybackSpeed(speed); setShowOptionsMenu(false); }}
+                            className={`px-2 py-1 rounded-full text-xs font-medium transition-colors ${playbackSpeed === speed ? 'bg-brand-amber text-black' : 'text-brand-text-muted hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                          >
+                            {speed}x
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="p-3">
+                      <p className="text-xs text-brand-text-muted uppercase tracking-wider mb-2 font-bold px-2">Sleep Timer</p>
+                      <div className="flex flex-wrap gap-1">
+                        <button
+                          onClick={() => { handleSleepTimerSelect(null); setShowOptionsMenu(false); }}
+                          className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${sleepTimer === null ? 'bg-brand-amber text-black' : 'text-brand-text-muted hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                        >
+                          Off
+                        </button>
+                        {[15, 30, 45, 60, 120].map(mins => (
+                          <button
+                            key={mins}
+                            onClick={() => { handleSleepTimerSelect(mins); setShowOptionsMenu(false); }}
+                            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${sleepTimer === mins ? 'bg-brand-amber text-black' : 'text-brand-text-muted hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                          >
+                            {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
