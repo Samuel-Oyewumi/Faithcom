@@ -247,6 +247,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       setIsPlaying(false);
       if (audioRef.current) audioRef.current.pause();
     } else {
+      // Nothing to read yet (chapter still loading or failed to load)
+      if (isLoading || verses.length === 0) return;
+
       const provider = localStorage.getItem('faithcom-dev-provider') || 'fish';
       const voiceId = provider === 'fish' ? localStorage.getItem('faithcom-fish-voice-id') : localStorage.getItem('faithcom-voice-id');
       if (!voiceId) {
@@ -472,7 +475,8 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
               
               <button 
                 onClick={handlePlayToggle}
-                disabled={isGeneratingTTS}
+                disabled={isGeneratingTTS || isLoading || verses.length === 0}
+                aria-label={isPlaying ? 'Pause' : 'Play chapter'}
                 className="w-12 h-12 bg-brand-gold rounded-full flex items-center justify-center hover:scale-105 transition-transform shadow-[0_0_15px_rgba(212,165,55,0.2)] disabled:opacity-50"
               >
                 {isGeneratingTTS ? (

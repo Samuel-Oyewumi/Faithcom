@@ -24,7 +24,11 @@ export function WelcomeScreen({ onNavigate }: WelcomeScreenProps) {
           Get Started
         </button>
 
-        <button className="text-sm text-brand-text-muted hover:text-black dark:hover:text-white transition-colors">
+        {/* No real accounts yet: returning users just re-enter their name */}
+        <button
+          type="button"
+          onClick={() => onNavigate('signin')}
+          className="text-sm text-brand-text-muted hover:text-black dark:hover:text-white transition-colors">
           I already have an account / Sign in
         </button>
       </div>

@@ -122,6 +122,23 @@ function getFishApiKey(): string | undefined {
   return key || undefined;
 }
 
+// Retry a request on transient failures: network errors/timeouts, 429 and 5xx.
+// Client errors (bad key, bad input) fail immediately.
+async function withRetries<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (error: any) {
+      const status = error.response?.status;
+      const transient = !error.response || status === 429 || status >= 500;
+      if (!transient || attempt >= attempts) throw error;
+      const delayMs = 1000 * attempt;
+      console.warn(`Fish Audio request failed (${status ?? error.code ?? error.message}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${attempts})`);
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+}
+
 // Endpoint: POST /api/voice/clone-fish
 app.post('/api/voice/clone-fish', upload.array('audios', 5), async (req, res) => {
   try {
@@ -186,22 +203,25 @@ app.post('/api/voice/generate-fish', async (req, res) => {
 
     console.log(`Generating TTS via Fish Audio for key: ${cacheKey}`);
 
-    const response = await axios.post(
-      'https://api.fish.audio/v1/tts',
-      {
-        text: text,
-        reference_id: voiceId,
-        format: 'mp3',
-      },
-      {
-        headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          // s3-pro-free costs $0 (fair use, for development). Set FISH_TTS_MODEL=s3-pro for production.
-          'model': process.env.FISH_TTS_MODEL || 's3-pro-free'
+    const response = await withRetries(() =>
+      axios.post(
+        'https://api.fish.audio/v1/tts',
+        {
+          text: text,
+          reference_id: voiceId,
+          format: 'mp3',
         },
-        responseType: 'arraybuffer', // Fish Audio returns raw msgpack or audio depending on headers, but standard is audio stream or json. We will use arraybuffer.
-      }
+        {
+          headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            // s3-pro-free costs $0 (fair use, for development). Set FISH_TTS_MODEL=s3-pro for production.
+            'model': process.env.FISH_TTS_MODEL || 's3-pro-free'
+          },
+          responseType: 'arraybuffer',
+          timeout: 120_000, // long chapters can take a while to synthesize
+        }
+      )
     );
 
     const rawBase64 = Buffer.from(response.data).toString('base64');
