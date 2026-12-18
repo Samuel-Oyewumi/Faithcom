@@ -247,7 +247,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       setIsPlaying(false);
       if (audioRef.current) audioRef.current.pause();
     } else {
-      const provider = localStorage.getItem('faithcom-dev-provider') || 'elevenlabs';
+      const provider = localStorage.getItem('faithcom-dev-provider') || 'fish';
       const voiceId = provider === 'fish' ? localStorage.getItem('faithcom-fish-voice-id') : localStorage.getItem('faithcom-voice-id');
       if (!voiceId) {
         alert("Please clone your voice first.");
@@ -267,7 +267,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         const fullText = verses.map(v => v.text).join(' ');
         const contentId = `${currentVersion?.id}_${currentBook?.id}_${currentChapter}`;
         
-        const provider = localStorage.getItem('faithcom-dev-provider') || 'elevenlabs';
+        const provider = localStorage.getItem('faithcom-dev-provider') || 'fish';
         const endpoint = provider === 'fish' ? '/api/voice/generate-fish' : '/api/voice/generate';
         const res = await fetch(endpoint, {
           method: 'POST',

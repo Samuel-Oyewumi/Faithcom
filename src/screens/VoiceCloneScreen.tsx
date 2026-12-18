@@ -12,18 +12,53 @@ const PASSAGES = [
     "text": "The Lord is my shepherd, I lack nothing. He makes me lie down in green pastures, he leads me beside quiet waters, he refreshes my soul."
   },
   {
-    "title": "Passage 2: Psalm 23:4-6",
-    "text": "Even though I walk through the darkest valley, I will fear no evil, for you are with me; your rod and your staff, they comfort me. Surely your goodness and love will follow me."
-  },
-  {
-    "title": "Passage 3: Philippians 4:8",
-    "text": "Finally, brothers and sisters, whatever is true, whatever is noble, whatever is right, whatever is pure, whatever is lovely, whatever is admirable—if anything is excellent or praiseworthy—think about such things."
-  },
-  {
-    "title": "Passage 4: Matthew 11:28",
+    "title": "Passage 2: Matthew 11:28-29",
     "text": "Come to me, all you who are weary and burdened, and I will give you rest. Take my yoke upon you and learn from me, for I am gentle and humble in heart."
   }
 ];
+
+/** Decode any browser-recorded audio and re-encode it as 16-bit mono PCM WAV. */
+async function blobToWav(blob: Blob): Promise<Blob> {
+  const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+  const ctx = new AudioCtx();
+  try {
+    const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const { sampleRate, length, numberOfChannels } = audio;
+
+    // Mix down to mono
+    const mono = new Float32Array(length);
+    for (let ch = 0; ch < numberOfChannels; ch++) {
+      const data = audio.getChannelData(ch);
+      for (let i = 0; i < length; i++) mono[i] += data[i] / numberOfChannels;
+    }
+
+    const buffer = new ArrayBuffer(44 + length * 2);
+    const view = new DataView(buffer);
+    const writeStr = (offset: number, s: string) => {
+      for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+    };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + length * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);          // fmt chunk size
+    view.setUint16(20, 1, true);           // PCM
+    view.setUint16(22, 1, true);           // mono
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true); // byte rate
+    view.setUint16(32, 2, true);           // block align
+    view.setUint16(34, 16, true);          // bits per sample
+    writeStr(36, 'data');
+    view.setUint32(40, length * 2, true);
+    for (let i = 0; i < length; i++) {
+      const s = Math.max(-1, Math.min(1, mono[i]));
+      view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return new Blob([buffer], { type: 'audio/wav' });
+  } finally {
+    ctx.close();
+  }
+}
 
 export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
   const [currentPassage, setCurrentPassage] = useState(0);
@@ -33,8 +68,8 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
 
-  // Dev-only toggle for testing providers
-  const [provider, setProvider] = useState(localStorage.getItem('faithcom-dev-provider') || 'elevenlabs');
+  // Dev-only toggle for testing providers (Fish Audio is the default)
+  const [provider, setProvider] = useState(localStorage.getItem('faithcom-dev-provider') || 'fish');
   const toggleProvider = () => {
     const next = provider === 'elevenlabs' ? 'fish' : 'elevenlabs';
     setProvider(next);
@@ -108,14 +143,18 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
     setIsUploading(true);
     const formData = new FormData();
     
-    recordings.forEach((blob, index) => {
-      if (blob) {
-        const ext = blob.type.includes('mp4') ? 'm4a' : 'webm';
-        formData.append('audios', blob, `voice_sample_${index}.${ext}`);
-      }
-    });
-
     try {
+      for (const [index, blob] of recordings.entries()) {
+        if (!blob) continue;
+        if (blob.type.includes('mp4')) {
+          // iOS Safari records AAC/MP4, which both providers accept as .m4a
+          formData.append('audios', blob, `voice_sample_${index}.m4a`);
+        } else {
+          // Chrome/Android/desktop record WebM, which Fish Audio doesn't accept: convert to WAV
+          formData.append('audios', await blobToWav(blob), `voice_sample_${index}.wav`);
+        }
+      }
+
       const endpoint = provider === 'fish' ? '/api/voice/clone-fish' : '/api/voice/clone';
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -182,7 +221,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
           Your Voice,<br />Immortalized
         </h2>
         <p className="text-brand-text-muted text-center text-sm mb-8 max-w-sm">
-          We will guide you through reading a few short passages. The more you read, the more it sounds like you!
+          Read two short passages aloud. It takes about 30 seconds. Speak naturally in a quiet place.
         </p>
         
         {/* Progress indicator */}

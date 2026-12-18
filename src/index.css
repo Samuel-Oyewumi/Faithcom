@@ -24,4 +24,12 @@
 
 body {
   @apply bg-brand-light-bg text-brand-light-text dark:bg-brand-bg dark:text-brand-text font-sans;
+  /* index.html uses viewport-fit=cover + a translucent iOS status bar, so the page
+     draws under the notch/clock. Push content below it so header buttons are tappable. */
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Used by BottomNav and ConfessionCreateScreen; keeps content above the iOS home indicator. */
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
 }

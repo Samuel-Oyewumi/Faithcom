@@ -28,9 +28,9 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
     <div className="min-h-screen bg-brand-light-bg dark:bg-brand-bg pb-24">
       {/* Header */}
       <header className="flex justify-between items-center p-6">
-        <button onClick={() => onNavigate('settings')} className="text-brand-gold"><Menu className="w-6 h-6" /></button>
+        <button type="button" aria-label="Open menu" onClick={() => onNavigate('settings')} className="text-brand-gold p-2.5 -m-2.5 rounded-full active:bg-brand-gold/10 transition-colors"><Menu className="w-6 h-6" /></button>
         <h1 className="text-xl font-serif text-brand-gold">Faithcom</h1>
-        <button onClick={() => onNavigate('profile')} className="text-brand-gold"><UserCircle className="w-6 h-6" /></button>
+        <button type="button" aria-label="Open profile" onClick={() => onNavigate('profile')} className="text-brand-gold p-2.5 -m-2.5 rounded-full active:bg-brand-gold/10 transition-colors"><UserCircle className="w-6 h-6" /></button>
       </header>
 
       <main className="px-6 flex flex-col items-center">

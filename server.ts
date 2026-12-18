@@ -115,6 +115,13 @@ app.post('/api/voice/generate', async (req, res) => {
 });
 
 
+// Read the Fish Audio key from the environment, tolerating stray whitespace or quotes
+// copied in with it (Fish rejects anything but the bare sk-fish-... value).
+function getFishApiKey(): string | undefined {
+  const key = process.env.FISH_API_KEY?.trim().replace(/^["']|["']$/g, '').trim();
+  return key || undefined;
+}
+
 // Endpoint: POST /api/voice/clone-fish
 app.post('/api/voice/clone-fish', upload.array('audios', 5), async (req, res) => {
   try {
@@ -123,12 +130,15 @@ app.post('/api/voice/clone-fish', upload.array('audios', 5), async (req, res) =>
       return res.status(400).json({ error: 'No audio files provided' });
     }
 
-    const apiKey = process.env.FISH_API_KEY;
+    const apiKey = getFishApiKey();
     if (!apiKey) {
       return res.status(401).json({ error: 'Fish Audio API key is missing. Please add it in .env.' });
     }
 
     const form = new FormData();
+    // Both fields are required by Fish Audio's create-model API (and only these values are allowed)
+    form.append('type', 'tts');
+    form.append('train_mode', 'fast');
     form.append('title', 'Faithcom User Voice Clone (Fish)');
     
     files.forEach((file, index) => {
@@ -163,7 +173,7 @@ app.post('/api/voice/generate-fish', async (req, res) => {
       return res.status(400).json({ error: 'Missing voiceId, text, or contentId' });
     }
 
-    const apiKey = process.env.FISH_API_KEY;
+    const apiKey = getFishApiKey();
     if (!apiKey) {
       return res.status(401).json({ error: 'Fish Audio API key is missing.' });
     }
@@ -181,12 +191,14 @@ app.post('/api/voice/generate-fish', async (req, res) => {
       {
         text: text,
         reference_id: voiceId,
+        format: 'mp3',
       },
       {
         headers: {
           'Authorization': `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
-          'model': 's2.1-pro'
+          // s3-pro-free costs $0 (fair use, for development). Set FISH_TTS_MODEL=s3-pro for production.
+          'model': process.env.FISH_TTS_MODEL || 's3-pro-free'
         },
         responseType: 'arraybuffer', // Fish Audio returns raw msgpack or audio depending on headers, but standard is audio stream or json. We will use arraybuffer.
       }

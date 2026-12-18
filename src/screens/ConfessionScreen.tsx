@@ -102,7 +102,7 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
         setIsPlaying(true);
       }
     } else {
-      const provider = localStorage.getItem('faithcom-dev-provider') || 'elevenlabs';
+      const provider = localStorage.getItem('faithcom-dev-provider') || 'fish';
       const voiceId = provider === 'fish' ? localStorage.getItem('faithcom-fish-voice-id') : localStorage.getItem('faithcom-voice-id');
       if (!voiceId) {
         alert("Please clone your voice first.");
@@ -124,7 +124,7 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
       const text = confessionObj ? confessionObj.text : 'I am a new creation in Christ.';
 
       try {
-        const provider = localStorage.getItem('faithcom-dev-provider') || 'elevenlabs';
+        const provider = localStorage.getItem('faithcom-dev-provider') || 'fish';
         const endpoint = provider === 'fish' ? '/api/voice/generate-fish' : '/api/voice/generate';
         const res = await fetch(endpoint, {
           method: 'POST',
@@ -160,9 +160,9 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
     <div className="min-h-screen bg-brand-light-bg dark:bg-brand-bg pb-32">
       {/* Header */}
       <header className="flex justify-between items-center p-6">
-        <button onClick={() => onNavigate('settings')} className="text-brand-amber"><Menu className="w-6 h-6" /></button>
+        <button type="button" aria-label="Open menu" onClick={() => onNavigate('settings')} className="text-brand-amber p-2.5 -m-2.5 rounded-full active:bg-brand-amber/10 transition-colors"><Menu className="w-6 h-6" /></button>
         <h1 className="text-xl font-serif text-brand-amber">Faithcom</h1>
-        <button onClick={() => onNavigate('profile')} className="text-brand-amber"><UserCircle className="w-6 h-6" /></button>
+        <button type="button" aria-label="Open profile" onClick={() => onNavigate('profile')} className="text-brand-amber p-2.5 -m-2.5 rounded-full active:bg-brand-amber/10 transition-colors"><UserCircle className="w-6 h-6" /></button>
       </header>
 
       <main className="px-6 flex flex-col items-center relative">
