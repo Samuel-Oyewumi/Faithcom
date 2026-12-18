@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Menu, UserCircle, Play, Pause, RotateCcw, RotateCw, Repeat, MoreHorizontal, Moon, X, Volume2, Plus, Loader2 } from 'lucide-react';
 import { ScreenType } from '../types';
+import { unlockAudioElement, isUnlockClip } from '../lib/audioUnlock';
 import { getConfessions, Confession } from '../lib/confessionsStore';
 
 interface ConfessionScreenProps {
@@ -64,12 +65,13 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
   }, [isPlaying, sleepTimer]);
 
   const handleTimeUpdate = () => {
-    if (audioRef.current) {
+    if (audioRef.current && !isUnlockClip(audioRef.current)) {
       setCurrentTime(audioRef.current.currentTime);
     }
   };
 
   const handleAudioEnded = () => {
+    if (isUnlockClip(audioRef.current)) return; // silent iOS unlock clip, not the confession
     if (isLooping && audioRef.current) {
       audioRef.current.currentTime = 0;
       audioRef.current.play();
@@ -112,8 +114,8 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
 
       if (audioRef.current) {
         audioRef.current.pause();
-        audioRef.current.removeAttribute('src');
-        audioRef.current.load();
+        // Start a silent clip inside this tap so iOS allows the confession to play once it's downloaded
+        unlockAudioElement(audioRef.current);
       }
 
       setActiveConfession(id);

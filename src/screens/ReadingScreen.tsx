@@ -1,8 +1,17 @@
-import { useState, useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronDown, Bookmark, Play, Pause, RotateCcw, RotateCw, Volume2, Music, PenTool, Repeat, BookOpen, Headphones, Loader2, X, Moon, MoreHorizontal } from 'lucide-react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { ChevronLeft, ChevronDown, Bookmark, Play, Pause, SkipBack, SkipForward, Volume2, Music, PenTool, Repeat, BookOpen, Headphones, Loader2, X, Moon, MoreHorizontal } from 'lucide-react';
 import { ScreenType } from '../types';
 import { bibleProvider } from '../lib/bibleProvider';
 import { BibleVersion, BibleBook, BibleVerse } from '../lib/BibleProviderTypes';
+import { unlockAudioElement, isUnlockClip } from '../lib/audioUnlock';
+
+// Verses are synthesized one at a time: playback starts as soon as the first verse is
+// ready (~2s) while the next few are prepared in the background. Fish Audio allows
+// 5 concurrent requests on pay-as-you-go, so we keep at most 4 in flight.
+const PREFETCH_AHEAD = 3;
+
+// Rough reading length of a verse, used until its real audio length is known
+const estimateDuration = (text: string) => Math.max(1.5, text.split(/\s+/).length * 0.42);
 
 interface ReadingScreenProps {
   onNavigate: (screen: ScreenType) => void;
@@ -24,8 +33,14 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   const [isGeneratingTTS, setIsGeneratingTTS] = useState(false);
   const [syncWarning, setSyncWarning] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [totalDuration, setTotalDuration] = useState(40);
-  
+
+  // Verse-by-verse playback state
+  const [currentIndex, setCurrentIndex] = useState(0); // verse being (or about to be) read
+  const [durations, setDurations] = useState<(number | null)[]>([]); // real audio length per verse, once loaded
+  const verseAudioRef = useRef<Map<number, Promise<string>>>(new Map()); // verse index -> audio data URI
+  const srcIndexRef = useRef(-1); // which verse the <audio> element currently holds
+  const playTokenRef = useRef(0); // bumped on pause/skip/chapter change so stale async plays bail out
+
   // Sleep Timer & Speed State
   const [sleepTimer, setSleepTimer] = useState<number | null>(null); // minutes
   const [sleepTimerRemaining, setSleepTimerRemaining] = useState<number | null>(null); // seconds
@@ -55,6 +70,18 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   const [currentNotes, setCurrentNotes] = useState('');
   
   const chapterKey = `${currentVersion?.id}_${currentBook?.id}_${currentChapter}`;
+
+  // Start/end time of each verse within the chapter (estimated until its audio has loaded)
+  const timeline = useMemo(() => {
+    let t = 0;
+    return verses.map((v, i) => {
+      const d = durations[i] ?? estimateDuration(v.text);
+      const seg = { ...v, startTime: t, endTime: t + d };
+      t += d;
+      return seg;
+    });
+  }, [verses, durations]);
+  const totalDuration = timeline.length ? timeline[timeline.length - 1].endTime : 0;
 
   useEffect(() => {
     const bookmarks = JSON.parse(localStorage.getItem('faithcom-bookmarks') || '[]');
@@ -151,6 +178,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   useEffect(() => {
     if (!currentVersion || !currentBook) return;
     async function loadChapter() {
+      pausePlayback(); // stop the previous chapter right away, not after the new one loads
       setIsLoading(true);
       setError('');
       setSyncWarning(null);
@@ -163,22 +191,16 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
           endTime: (i + 1) * 5,
         }));
         setVerses(mappedSegments);
-        setCurrentTime(0); // Reset player
-        setTotalDuration(mappedSegments.length > 0 ? mappedSegments[mappedSegments.length - 1].endTime : 40);
-        setIsPlaying(false);
-        if (audioRef.current) {
-          audioRef.current.pause();
-          audioRef.current.removeAttribute('src');
-          audioRef.current.load();
-        }
+        resetPlayback(mappedSegments.length);
       } catch (e) {
         console.error(e);
         setError("Failed to load chapter.");
         if (currentBook?.id === 'PSA' && currentChapter === 23) {
           setVerses(fallbackSegments);
-          setTotalDuration(fallbackSegments.length > 0 ? fallbackSegments[fallbackSegments.length - 1].endTime : 40);
+          resetPlayback(fallbackSegments.length);
         } else {
           setVerses([]);
+          resetPlayback(0);
         }
       } finally {
         setIsLoading(false);
@@ -195,8 +217,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         setSleepTimerRemaining((prev) => {
           if (prev === null) return null;
           if (prev <= 1) {
-            setIsPlaying(false);
-            if (audioRef.current) audioRef.current.pause();
+            pausePlayback();
             setSleepTimer(null);
             return null;
           }
@@ -207,18 +228,161 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     return () => clearInterval(interval);
   }, [isPlaying, isLooping, totalDuration, playbackSpeed]);
 
-  const handleTimeUpdate = () => {
-    if (audioRef.current) {
-      setCurrentTime(audioRef.current.currentTime);
+  // ---------- Verse-by-verse player ----------
+
+  const getVoice = () => {
+    const provider = localStorage.getItem('faithcom-dev-provider') || 'fish';
+    return {
+      voiceId: provider === 'fish' ? localStorage.getItem('faithcom-fish-voice-id') : localStorage.getItem('faithcom-voice-id'),
+      endpoint: provider === 'fish' ? '/api/voice/generate-fish' : '/api/voice/generate',
+    };
+  };
+
+  // Fetch a verse's audio once; plays and prefetches share the same request.
+  const fetchVerseAudio = (index: number): Promise<string> => {
+    const cache = verseAudioRef.current;
+    let request = cache.get(index);
+    if (!request) {
+      const { voiceId, endpoint } = getVoice();
+      const verse = verses[index];
+      request = fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ voiceId, text: verse.text, contentId: `${chapterKey}_v${verse.number}` }),
+      }).then(async (res) => {
+        if (!res.ok) throw new Error('Failed to generate TTS');
+        const data = await res.json();
+        return data.audioBase64 as string;
+      });
+      request.catch(() => { if (cache.get(index) === request) cache.delete(index); }); // let a later attempt retry
+      cache.set(index, request);
+    }
+    return request;
+  };
+
+  const prefetchFrom = (index: number) => {
+    for (let i = index; i < Math.min(verses.length, index + PREFETCH_AHEAD); i++) {
+      fetchVerseAudio(i).catch(() => {}); // errors surface when that verse is played
     }
   };
 
-  const handleAudioEnded = () => {
-    if (isLooping && audioRef.current) {
-      audioRef.current.currentTime = 0;
-      audioRef.current.play();
-    } else {
+  const resetPlayback = (verseCount: number) => {
+    playTokenRef.current++;
+    verseAudioRef.current = new Map();
+    srcIndexRef.current = -1;
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
+    }
+    setDurations(new Array(verseCount).fill(null));
+    setCurrentIndex(0);
+    setCurrentTime(0);
+    setIsPlaying(false);
+    setIsGeneratingTTS(false);
+  };
+
+  const pausePlayback = () => {
+    playTokenRef.current++;
+    audioRef.current?.pause();
+    setIsPlaying(false);
+    setIsGeneratingTTS(false);
+  };
+
+  const playVerse = async (index: number) => {
+    const audio = audioRef.current;
+    if (!audio || index < 0 || index >= verses.length) return;
+    const token = ++playTokenRef.current;
+    setCurrentIndex(index);
+    setCurrentTime(timeline[index]?.startTime ?? 0);
+    setIsPlaying(true);
+    setIsGeneratingTTS(true);
+    prefetchFrom(index); // this verse plus the next few, in parallel
+    try {
+      const src = await fetchVerseAudio(index);
+      if (token !== playTokenRef.current) return; // paused, skipped or chapter changed meanwhile
+      srcIndexRef.current = index;
+      audio.src = src;
+      audio.playbackRate = playbackSpeed;
+      await audio.play();
+      if (token === playTokenRef.current) prefetchFrom(index + 1);
+    } catch (e) {
+      if (token !== playTokenRef.current) return;
+      console.error(e);
       setIsPlaying(false);
+      alert('Failed to generate voice. Please check your connection and try again.');
+    } finally {
+      if (token === playTokenRef.current) setIsGeneratingTTS(false);
+    }
+  };
+
+  // Start (or restart) reading from a verse. Must run inside a tap for iOS audio rules.
+  const startFrom = (index: number) => {
+    if (isLoading || verses.length === 0) return;
+    if (!getVoice().voiceId) {
+      alert("Please clone your voice first.");
+      onNavigate('clone');
+      return;
+    }
+    if (!isPlaying) unlockAudioElement(audioRef.current);
+    playVerse(index);
+  };
+
+  const handlePlayToggle = () => {
+    if (isPlaying) {
+      pausePlayback();
+      return;
+    }
+    const audio = audioRef.current;
+    // Resume a paused verse where it left off
+    if (audio && srcIndexRef.current === currentIndex && audio.getAttribute('src') && !audio.ended) {
+      playTokenRef.current++;
+      setIsPlaying(true);
+      audio.play().catch(() => setIsPlaying(false));
+      return;
+    }
+    startFrom(currentIndex);
+  };
+
+  const skipVerse = (delta: number) => {
+    const target = Math.min(verses.length - 1, Math.max(0, currentIndex + delta));
+    if (isPlaying) {
+      audioRef.current?.pause();
+      playVerse(target);
+    } else {
+      setCurrentIndex(target);
+      setCurrentTime(timeline[target]?.startTime ?? 0);
+    }
+  };
+
+  const handleTimeUpdate = () => {
+    const audio = audioRef.current;
+    if (!audio || isUnlockClip(audio) || srcIndexRef.current !== currentIndex) return;
+    setCurrentTime((timeline[currentIndex]?.startTime ?? 0) + audio.currentTime);
+  };
+
+  const handleLoadedMetadata = () => {
+    const audio = audioRef.current;
+    const index = srcIndexRef.current;
+    if (!audio || isUnlockClip(audio) || index < 0 || !isFinite(audio.duration)) return;
+    setDurations((prev) => {
+      if (prev[index] === audio.duration) return prev;
+      const next = [...prev];
+      next[index] = audio.duration;
+      return next;
+    });
+  };
+
+  const handleAudioEnded = () => {
+    if (isUnlockClip(audioRef.current)) return; // the silent iOS unlock clip, not a verse
+    if (currentIndex + 1 < verses.length) {
+      playVerse(currentIndex + 1);
+    } else if (isLooping) {
+      playVerse(0);
+    } else {
+      playTokenRef.current++;
+      setIsPlaying(false);
+      setCurrentIndex(0);
       setCurrentTime(totalDuration);
     }
   };
@@ -228,7 +392,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     setSleepTimerRemaining(minutes !== null ? minutes * 60 : null);
   };
 
-  const activeIndex = verses.findIndex(s => currentTime >= s.startTime && currentTime < s.endTime);
+  // Highlight the verse being read; once the chapter has finished, highlight none
+  const finished = !isPlaying && totalDuration > 0 && currentTime >= totalDuration;
+  const activeIndex = finished ? -1 : currentIndex;
 
   useEffect(() => {
     if (isReadingMode && activeRef.current && containerRef.current) {
@@ -240,102 +406,6 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     const m = Math.floor(time / 60);
     const s = Math.floor(time % 60);
     return `${m}:${s < 10 ? '0' : ''}${s}`;
-  };
-
-  const handlePlayToggle = async () => {
-    if (isPlaying) {
-      setIsPlaying(false);
-      if (audioRef.current) audioRef.current.pause();
-    } else {
-      // Nothing to read yet (chapter still loading or failed to load)
-      if (isLoading || verses.length === 0) return;
-
-      const provider = localStorage.getItem('faithcom-dev-provider') || 'fish';
-      const voiceId = provider === 'fish' ? localStorage.getItem('faithcom-fish-voice-id') : localStorage.getItem('faithcom-voice-id');
-      if (!voiceId) {
-        alert("Please clone your voice first.");
-        onNavigate('clone');
-        return;
-      }
-
-      if (audioRef.current && audioRef.current.getAttribute('src')) {
-        audioRef.current.play();
-        setIsPlaying(true);
-        return;
-      }
-
-      // Generate TTS
-      setIsGeneratingTTS(true);
-      try {
-        const fullText = verses.map(v => v.text).join(' ');
-        const contentId = `${currentVersion?.id}_${currentBook?.id}_${currentChapter}`;
-        
-        const provider = localStorage.getItem('faithcom-dev-provider') || 'fish';
-        const endpoint = provider === 'fish' ? '/api/voice/generate-fish' : '/api/voice/generate';
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ voiceId, text: fullText, contentId })
-        });
-        
-        if (!res.ok) throw new Error("Failed to generate TTS");
-        const data = await res.json();
-        
-        if (audioRef.current) {
-          audioRef.current.src = data.audioBase64;
-          
-          if (!data.alignment) {
-            console.warn('No alignment data returned. Karaoke sync will not work.');
-            setSyncWarning("Synced text isn't available with this voice provider");
-          } else if (data.alignment && data.alignment.characters) {
-            setSyncWarning(null);
-            const chars = data.alignment.characters;
-            const startTimes = data.alignment.character_start_times_seconds;
-            const endTimes = data.alignment.character_end_times_seconds;
-            
-            let charIndex = 0;
-            const updatedVerses = verses.map(v => {
-              // skip spaces in the alignment logic or just find the boundaries
-              // Actually, a simpler way is to map based on character counts since fullText is joined by ' '
-              // Let's just find the start time of the first character and end time of the last
-              let vStart = -1;
-              let vEnd = -1;
-              
-              const vLen = v.text.length;
-              for (let i = 0; i < vLen; i++) {
-                if (charIndex < chars.length) {
-                  if (vStart === -1) vStart = startTimes[charIndex];
-                  vEnd = endTimes[charIndex];
-                  charIndex++;
-                }
-              }
-              // Skip the space we added in join
-              if (charIndex < chars.length && chars[charIndex] === ' ') {
-                charIndex++;
-              }
-              
-              return {
-                ...v,
-                startTime: vStart !== -1 ? vStart : 0,
-                endTime: vEnd !== -1 ? vEnd : 0
-              };
-            });
-            
-            setVerses(updatedVerses);
-            setTotalDuration(updatedVerses[updatedVerses.length - 1].endTime);
-          }
-          
-          audioRef.current.playbackRate = playbackSpeed;
-          audioRef.current.play();
-          setIsPlaying(true);
-        }
-      } catch (e) {
-        console.error(e);
-        alert("Failed to generate voice.");
-      } finally {
-        setIsGeneratingTTS(false);
-      }
-    }
   };
 
   const progressPercent = totalDuration > 0 ? Math.min(100, (currentTime / totalDuration) * 100) : 0;
@@ -417,20 +487,22 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                     {syncWarning}
                   </div>
                 )}
-                {verses.map((segment, index) => {
+                {timeline.map((segment, index) => {
                   const isActive = index === activeIndex;
-                  const isPast = currentTime >= segment.endTime;
-                  const isFuture = currentTime < segment.startTime;
-                  
+                  const isPast = finished || index < activeIndex;
+                  const isFuture = !finished && index > activeIndex;
+
                   let opacityClass = "opacity-100";
                   if (isPast) opacityClass = "opacity-50";
                   if (isFuture) opacityClass = "opacity-25";
-                  
+
                   return (
-                    <p 
+                    <p
                       key={index}
                       ref={isActive ? activeRef : null}
-                      className={`transition-all duration-500 ease-in-out ${isActive ? 'text-brand-gold scale-105 origin-left' : opacityClass}`}
+                      onClick={() => startFrom(index)}
+                      title="Read from this verse"
+                      className={`cursor-pointer transition-all duration-500 ease-in-out ${isActive ? 'text-brand-gold scale-105 origin-left' : opacityClass}`}
                     >
                       <sup className={`text-xs mr-2 ${isActive ? 'text-brand-gold' : 'text-brand-text-muted'}`}>{segment.number}</sup>
                       {segment.text}
@@ -468,14 +540,19 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
             </div>
             
             <div className="flex items-center gap-4 shrink-0 relative">
-              <button className="text-brand-text-muted hover:text-brand-light-text dark:text-white transition-colors relative hidden sm:block">
-                <RotateCcw className="w-5 h-5" />
-                <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold mt-0.5">10</span>
+              <button
+                type="button"
+                onClick={() => skipVerse(-1)}
+                disabled={verses.length === 0 || currentIndex === 0}
+                aria-label="Previous verse"
+                className="text-brand-text-muted hover:text-brand-light-text dark:text-white transition-colors relative hidden sm:block disabled:opacity-30"
+              >
+                <SkipBack className="w-5 h-5" />
               </button>
               
               <button 
                 onClick={handlePlayToggle}
-                disabled={isGeneratingTTS || isLoading || verses.length === 0}
+                disabled={isLoading || verses.length === 0}
                 aria-label={isPlaying ? 'Pause' : 'Play chapter'}
                 className="w-12 h-12 bg-brand-gold rounded-full flex items-center justify-center hover:scale-105 transition-transform shadow-[0_0_15px_rgba(212,165,55,0.2)] disabled:opacity-50"
               >
@@ -487,11 +564,16 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                   <Play className="w-5 h-5 text-brand-bg fill-current ml-1" />
                 )}
               </button>
-              <audio ref={audioRef} onTimeUpdate={handleTimeUpdate} onEnded={handleAudioEnded} className="hidden" />
-              
-              <button className="text-brand-text-muted hover:text-brand-light-text dark:text-white transition-colors relative hidden sm:block">
-                <RotateCw className="w-5 h-5" />
-                <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold mt-0.5">10</span>
+              <audio ref={audioRef} onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={handleAudioEnded} className="hidden" />
+
+              <button
+                type="button"
+                onClick={() => skipVerse(1)}
+                disabled={verses.length === 0 || currentIndex >= verses.length - 1}
+                aria-label="Next verse"
+                className="text-brand-text-muted hover:text-brand-light-text dark:text-white transition-colors relative hidden sm:block disabled:opacity-30"
+              >
+                <SkipForward className="w-5 h-5" />
               </button>
 
               <button 
