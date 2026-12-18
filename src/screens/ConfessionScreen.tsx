@@ -104,7 +104,7 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
         setIsPlaying(true);
       }
     } else {
-      const provider = localStorage.getItem('faithcom-dev-provider') || 'fish';
+      const provider = (import.meta.env.DEV && localStorage.getItem('faithcom-dev-provider')) || 'fish';
       const voiceId = provider === 'fish' ? localStorage.getItem('faithcom-fish-voice-id') : localStorage.getItem('faithcom-voice-id');
       if (!voiceId) {
         alert("Please clone your voice first.");
@@ -126,7 +126,7 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
       const text = confessionObj ? confessionObj.text : 'I am a new creation in Christ.';
 
       try {
-        const provider = localStorage.getItem('faithcom-dev-provider') || 'fish';
+        const provider = (import.meta.env.DEV && localStorage.getItem('faithcom-dev-provider')) || 'fish';
         const endpoint = provider === 'fish' ? '/api/voice/generate-fish' : '/api/voice/generate';
         const res = await fetch(endpoint, {
           method: 'POST',

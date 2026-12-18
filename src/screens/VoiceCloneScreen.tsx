@@ -68,8 +68,10 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
 
-  // Dev-only toggle for testing providers (Fish Audio is the default)
-  const [provider, setProvider] = useState(localStorage.getItem('faithcom-dev-provider') || 'fish');
+  // Dev-only toggle for testing providers. Production builds always use Fish Audio.
+  const [provider, setProvider] = useState(
+    import.meta.env.DEV ? localStorage.getItem('faithcom-dev-provider') || 'fish' : 'fish'
+  );
   const toggleProvider = () => {
     const next = provider === 'elevenlabs' ? 'fish' : 'elevenlabs';
     setProvider(next);
@@ -209,12 +211,17 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
           <X className="w-6 h-6" />
         </button>
         <h1 className="text-xl font-serif text-brand-gold absolute left-0 right-0 text-center">Faithcom</h1>
-        <button 
-          onClick={toggleProvider}
-          className="text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-white px-2 py-1 rounded z-10"
-        >
-          {provider === 'fish' ? 'Fish Audio' : 'ElevenLabs'}
-        </button>
+        {import.meta.env.DEV ? (
+          <button
+            type="button"
+            onClick={toggleProvider}
+            className="text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-white px-2 py-1 rounded z-10"
+          >
+            {provider === 'fish' ? 'Fish Audio' : 'ElevenLabs'}
+          </button>
+        ) : (
+          <span className="w-6 h-6" aria-hidden="true" />
+        )}
       </header>
       <main className="flex-1 px-6 flex flex-col items-center pb-8 overflow-y-auto">
         <h2 className="text-4xl font-serif text-brand-light-text dark:text-white text-center leading-tight mb-4 mt-2">

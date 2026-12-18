@@ -231,7 +231,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   // ---------- Verse-by-verse player ----------
 
   const getVoice = () => {
-    const provider = localStorage.getItem('faithcom-dev-provider') || 'fish';
+    const provider = (import.meta.env.DEV && localStorage.getItem('faithcom-dev-provider')) || 'fish';
     return {
       voiceId: provider === 'fish' ? localStorage.getItem('faithcom-fish-voice-id') : localStorage.getItem('faithcom-voice-id'),
       endpoint: provider === 'fish' ? '/api/voice/generate-fish' : '/api/voice/generate',
