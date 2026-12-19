@@ -4,6 +4,8 @@ import { ScreenType } from '../types';
 import { bibleProvider } from '../lib/bibleProvider';
 import { BibleVersion, BibleBook, BibleVerse } from '../lib/BibleProviderTypes';
 import { unlockAudioElement, isUnlockClip } from '../lib/audioUnlock';
+import { backgroundPlayer, buildMixWav, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from '../lib/audioMix';
+import { MixPanel } from '../components/MixPanel';
 
 // Verses are synthesized one at a time: playback starts as soon as the first verse is
 // ready (~2s) while the next few are prepared in the background. Fish Audio allows
@@ -50,7 +52,19 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   });
   
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
-  
+
+  // Background ambience / music mixed under the voice
+  const [mixSettings, setMixSettings] = useState<MixSettings>(loadMixSettings);
+  const [showMix, setShowMix] = useState(false);
+  const [downloadStatus, setDownloadStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveMixSettings(mixSettings);
+    backgroundPlayer.update(mixSettings, isPlaying);
+  }, [mixSettings, isPlaying]);
+
+  useEffect(() => () => backgroundPlayer.stop(), []);
+
   // Bible Data State
   const [versions, setVersions] = useState<BibleVersion[]>([]);
   const [books, setBooks] = useState<BibleBook[]>([]);
@@ -325,6 +339,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       return;
     }
     if (!isPlaying) unlockAudioElement(audioRef.current);
+    backgroundPlayer.unlock();
     playVerse(index);
   };
 
@@ -338,6 +353,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     if (audio && srcIndexRef.current === currentIndex && audio.getAttribute('src') && !audio.ended) {
       playTokenRef.current++;
       setIsPlaying(true);
+      backgroundPlayer.unlock();
       audio.play().catch(() => setIsPlaying(false));
       return;
     }
@@ -384,6 +400,42 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       setIsPlaying(false);
       setCurrentIndex(0);
       setCurrentTime(totalDuration);
+    }
+  };
+
+  // Render the whole chapter in the user's voice with the chosen background, as a WAV file.
+  const handleDownloadMix = async () => {
+    if (isLoading || verses.length === 0 || downloadStatus !== null) return;
+    if (!getVoice().voiceId) {
+      alert("Please clone your voice first.");
+      onNavigate('clone');
+      return;
+    }
+    const cache = verseAudioRef.current;
+    const missing = verses.filter((_, i) => !cache.has(i)).length;
+    if (missing > 0 && !confirm(`This prepares the whole chapter in your voice (${missing} of ${verses.length} verses not generated yet). Continue?`)) return;
+    try {
+      const sources: string[] = [];
+      let next = 0;
+      let done = 0;
+      setDownloadStatus(`Preparing voice 0/${verses.length}`);
+      const worker = async () => {
+        while (next < verses.length) {
+          if (verseAudioRef.current !== cache) throw new Error('Chapter changed');
+          const i = next++;
+          sources[i] = await fetchVerseAudio(i);
+          setDownloadStatus(`Preparing voice ${++done}/${verses.length}`);
+        }
+      };
+      await Promise.all([worker(), worker()]); // stays within the TTS concurrency limit alongside playback
+      setDownloadStatus('Mixing…');
+      const blob = await buildMixWav(sources, 0.6, mixSettings);
+      downloadBlob(blob, `${safeFileName(`${currentBook?.name ?? 'Psalm'} ${currentChapter}`)}-mix.wav`);
+    } catch (e) {
+      console.error(e);
+      alert('Could not prepare the mix. Please try again.');
+    } finally {
+      setDownloadStatus(null);
     }
   };
 
@@ -665,10 +717,25 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
               <div className="absolute top-0 left-0 bottom-0 bg-brand-gold/50 rounded-full w-[60%]"></div>
               <div className="absolute top-1/2 left-[60%] -translate-x-1/2 -translate-y-1/2 w-2 h-2 bg-brand-gold rounded-full"></div>
             </div>
-            <button onClick={() => onNavigate('ambience')} className="text-brand-text-muted hover:text-brand-gold transition-colors">
+            <button
+              type="button"
+              onClick={() => setShowMix(!showMix)}
+              aria-label="Background sounds and music"
+              aria-expanded={showMix}
+              className={`${showMix || mixSettings.ambience !== 'none' || mixSettings.music !== 'none' ? 'text-brand-gold' : 'text-brand-text-muted'} hover:text-brand-gold transition-colors`}
+            >
               <Music className="w-4 h-4" />
             </button>
           </div>
+
+          {showMix && (
+            <MixPanel
+              settings={mixSettings}
+              onChange={setMixSettings}
+              onDownload={handleDownloadMix}
+              downloadStatus={downloadStatus}
+            />
+          )}
         </div>
       </main>
 
