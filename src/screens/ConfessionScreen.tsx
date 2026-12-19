@@ -1,13 +1,19 @@
 import { useState, useEffect, useRef } from 'react';
-import { Menu, UserCircle, Play, Pause, RotateCcw, RotateCw, Repeat, MoreHorizontal, Moon, X, Volume2, Plus, Loader2 } from 'lucide-react';
+import { Menu, UserCircle, Play, Pause, RotateCcw, RotateCw, Repeat, MoreHorizontal, Moon, X, Volume2, Plus, Loader2, Music, Minus } from 'lucide-react';
 import { ScreenType } from '../types';
 import { unlockAudioElement, isUnlockClip } from '../lib/audioUnlock';
 import { getConfessions, Confession } from '../lib/confessionsStore';
+import { backgroundPlayer, buildMixWav, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from '../lib/audioMix';
+import { MixPanel } from '../components/MixPanel';
 
 interface ConfessionScreenProps {
   onNavigate: (screen: ScreenType) => void;
 }
 
+// Spoken audio per voice + text, so a confession is generated once and then repeated locally.
+const confessionAudioCache = new Map<string, string>();
+const PAUSE_CHOICES = [0, 1, 1.5, 2, 3, 5];
+const MAX_REPEATS = 100;
 
 
 export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
@@ -35,6 +41,48 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
     return saved ? parseFloat(saved) : 1;
   });
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+
+  // Repeats: say the confession N times (or until stopped when Loop is on), with a pause between
+  const [repeatCount, setRepeatCount] = useState<number>(() => Number(localStorage.getItem('faithcom-confession-repeats')) || 3);
+  const [pauseSeconds, setPauseSeconds] = useState<number>(() => {
+    const saved = localStorage.getItem('faithcom-confession-pause');
+    return saved !== null ? Number(saved) : 1.5;
+  });
+  const [repsDone, setRepsDone] = useState(0);
+  const repsDoneRef = useRef(0);
+  const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const audioSrcRef = useRef<string | null>(null); // the active confession's spoken audio
+
+  // Background ambience / music (same mixer and settings as the reading screen)
+  const [mixSettings, setMixSettings] = useState<MixSettings>(loadMixSettings);
+  const [showMix, setShowMix] = useState(false);
+  const [downloadStatus, setDownloadStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    localStorage.setItem('faithcom-confession-repeats', String(repeatCount));
+    localStorage.setItem('faithcom-confession-pause', String(pauseSeconds));
+  }, [repeatCount, pauseSeconds]);
+
+  useEffect(() => {
+    saveMixSettings(mixSettings);
+    backgroundPlayer.update(mixSettings, isPlaying); // keeps looping through repeats and pauses
+    if (!isPlaying && pauseTimerRef.current) {
+      clearTimeout(pauseTimerRef.current); // paused (or sleep timer) during the gap between repeats
+      pauseTimerRef.current = null;
+    }
+  }, [mixSettings, isPlaying]);
+
+  useEffect(() => () => {
+    if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
+    backgroundPlayer.stop();
+  }, []);
+
+  const resetRepeats = () => {
+    if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
+    pauseTimerRef.current = null;
+    repsDoneRef.current = 0;
+    setRepsDone(0);
+  };
 
   // Persist speed
   useEffect(() => {
@@ -72,12 +120,38 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
 
   const handleAudioEnded = () => {
     if (isUnlockClip(audioRef.current)) return; // silent iOS unlock clip, not the confession
-    if (isLooping && audioRef.current) {
-      audioRef.current.currentTime = 0;
-      audioRef.current.play();
+    const done = repsDoneRef.current + 1;
+    repsDoneRef.current = done;
+    setRepsDone(done);
+    if (audioRef.current && (isLooping || done < repeatCount)) {
+      // Say it again after a short pause, reusing the same audio (no new voice generation)
+      pauseTimerRef.current = setTimeout(() => {
+        pauseTimerRef.current = null;
+        const audio = audioRef.current;
+        if (!audio) return;
+        audio.currentTime = 0;
+        audio.play().catch(() => setIsPlaying(false));
+      }, pauseSeconds * 1000);
     } else {
       setIsPlaying(false);
       setCurrentTime(totalDuration);
+      repsDoneRef.current = 0;
+    }
+  };
+
+  const handleDownloadMix = async () => {
+    const src = audioSrcRef.current;
+    if (!src || downloadStatus !== null) return;
+    try {
+      setDownloadStatus('Mixing…');
+      const blob = await buildMixWav(new Array(repeatCount).fill(src), pauseSeconds, mixSettings);
+      const title = (activeConfession && CONFESSIONS[activeConfession]?.title) || 'confession';
+      downloadBlob(blob, `${safeFileName(title)}-x${repeatCount}-mix.wav`);
+    } catch (e) {
+      console.error(e);
+      alert('Could not prepare the mix. Please try again.');
+    } finally {
+      setDownloadStatus(null);
     }
   };
 
@@ -100,10 +174,14 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
         setIsPlaying(false);
         if (audioRef.current) audioRef.current.pause();
       } else {
+        backgroundPlayer.unlock();
+        if (audioRef.current?.ended && !isLooping && repsDoneRef.current === 0) resetRepeats(); // finished: start a fresh round
         if (audioRef.current) audioRef.current.play();
         setIsPlaying(true);
       }
     } else {
+      backgroundPlayer.unlock();
+      resetRepeats();
       const provider = (import.meta.env.DEV && localStorage.getItem('faithcom-dev-provider')) || 'fish';
       const voiceId = provider === 'fish' ? localStorage.getItem('faithcom-fish-voice-id') : localStorage.getItem('faithcom-voice-id');
       if (!voiceId) {
@@ -128,17 +206,24 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
       try {
         const provider = (import.meta.env.DEV && localStorage.getItem('faithcom-dev-provider')) || 'fish';
         const endpoint = provider === 'fish' ? '/api/voice/generate-fish' : '/api/voice/generate';
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ voiceId, text, contentId: id })
-        });
-        
-        if (!res.ok) throw new Error("Failed to generate TTS");
-        const data = await res.json();
-        
+        const cacheKey = `${provider}|${voiceId}|${text}`;
+        let audioSrc = confessionAudioCache.get(cacheKey);
+        if (!audioSrc) {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ voiceId, text, contentId: id })
+          });
+
+          if (!res.ok) throw new Error("Failed to generate TTS");
+          const data = await res.json();
+          audioSrc = data.audioBase64 as string;
+          confessionAudioCache.set(cacheKey, audioSrc);
+        }
+        audioSrcRef.current = audioSrc;
+
         if (audioRef.current) {
-          audioRef.current.src = data.audioBase64;
+          audioRef.current.src = audioSrc;
           audioRef.current.playbackRate = playbackSpeed;
           
           audioRef.current.onloadedmetadata = () => {
@@ -270,9 +355,10 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
 
         {/* Global Player Overlay */}
         {activeConfession && (
-          <div className="fixed bottom-20 left-4 right-4 md:left-auto md:right-auto md:w-full md:max-w-md bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-2xl z-50 animate-in slide-in-from-bottom-10">
-            <button 
-              onClick={() => setActiveConfession(null)} 
+          <div className="fixed bottom-20 left-4 right-4 md:left-auto md:right-auto md:w-full md:max-w-md max-h-[75vh] overflow-y-auto scrollbar-hide bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-2xl z-50 animate-in slide-in-from-bottom-10">
+            <button
+              onClick={() => { audioRef.current?.pause(); setIsPlaying(false); resetRepeats(); setActiveConfession(null); }}
+              aria-label="Close player"
               className="absolute top-4 right-4 text-brand-text-muted hover:text-brand-light-text dark:hover:text-white"
             >
               <X className="w-4 h-4" />
@@ -284,11 +370,13 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
               </div>
               <div className="overflow-hidden">
                 <p className="text-brand-light-text dark:text-white text-sm font-medium truncate">
-                  {activeConfession === 'identity-1' ? 'I am a New Creation' : 
-                   activeConfession === 'peace-1' ? 'Rest in the Storm' :
-                   activeConfession === 'provision-1' ? 'Abundant Grace' : 'Restoration'}
+                  {CONFESSIONS[activeConfession]?.title ?? 'Confession'}
                 </p>
-                <p className="text-brand-text-muted text-xs truncate">Confession</p>
+                <p className="text-brand-text-muted text-xs truncate">
+                  {repsDone > 0 || isPlaying
+                    ? `Confession · ${Math.min(repsDone + 1, isLooping ? Infinity : repeatCount)} of ${isLooping ? '∞' : repeatCount}`
+                    : 'Confession'}
+                </p>
               </div>
             </div>
 
@@ -348,6 +436,8 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
 
               <button 
                 onClick={() => setIsLooping(!isLooping)}
+                aria-label="Repeat until stopped"
+                aria-pressed={isLooping}
                 className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${isLooping ? 'bg-brand-amber text-black' : 'text-brand-text-muted hover:text-brand-light-text dark:hover:text-white opacity-50'}`}
               >
                 <Repeat className="w-4 h-4" />
@@ -404,6 +494,73 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
                 )}
               </div>
             </div>
+
+            {/* Repeats + background */}
+            <div className="flex items-center justify-between gap-3 mt-4 text-xs text-brand-text-muted">
+              <div className="flex items-center gap-2" role="group" aria-label="Number of times to say it">
+                <span>Say it</span>
+                <button
+                  type="button"
+                  onClick={() => setRepeatCount(Math.max(1, repeatCount - 1))}
+                  disabled={isLooping || repeatCount <= 1}
+                  aria-label="Fewer times"
+                  className="w-6 h-6 rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center disabled:opacity-30"
+                >
+                  <Minus className="w-3 h-3" />
+                </button>
+                <input
+                  type="number"
+                  min={1}
+                  max={MAX_REPEATS}
+                  value={repeatCount}
+                  disabled={isLooping}
+                  onChange={(e) => setRepeatCount(Math.min(MAX_REPEATS, Math.max(1, Math.round(Number(e.target.value)) || 1)))}
+                  aria-label="Times to say the confession"
+                  className="w-10 bg-transparent text-center text-brand-light-text dark:text-white font-medium focus:outline-none disabled:opacity-40"
+                />
+                <button
+                  type="button"
+                  onClick={() => setRepeatCount(Math.min(MAX_REPEATS, repeatCount + 1))}
+                  disabled={isLooping || repeatCount >= MAX_REPEATS}
+                  aria-label="More times"
+                  className="w-6 h-6 rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center disabled:opacity-30"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+                <span>{isLooping ? '(until stopped)' : 'times'}</span>
+              </div>
+              <label className="flex items-center gap-1">
+                Pause
+                <select
+                  value={pauseSeconds}
+                  onChange={(e) => setPauseSeconds(Number(e.target.value))}
+                  className="bg-transparent text-brand-light-text dark:text-white font-medium focus:outline-none"
+                >
+                  {PAUSE_CHOICES.map((s) => (
+                    <option key={s} value={s}>{s}s</option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowMix(!showMix)}
+                aria-label="Background sounds and music"
+                aria-expanded={showMix}
+                className={`${showMix || mixSettings.ambience !== 'none' || mixSettings.music !== 'none' ? 'text-brand-amber' : 'text-brand-text-muted'} hover:text-brand-amber transition-colors`}
+              >
+                <Music className="w-4 h-4" />
+              </button>
+            </div>
+
+            {showMix && (
+              <MixPanel
+                settings={mixSettings}
+                onChange={setMixSettings}
+                onDownload={audioSrcRef.current ? handleDownloadMix : undefined}
+                downloadStatus={downloadStatus}
+                accent="amber"
+              />
+            )}
           </div>
         )}
       </main>
