@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react';
-import { X, Mic, Square, Loader2, Check, RotateCcw, Play, Lock, ChevronRight, ChevronLeft } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { X, Mic, Square, Loader2, Check, RotateCcw, Play, Pause, Lock, ChevronRight, ChevronLeft } from 'lucide-react';
 import { ScreenType } from '../types';
 
 interface VoiceCloneScreenProps {
@@ -82,6 +82,41 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
   const audioChunksRef = useRef<Blob[]>([]);
 
   const currentRecording = recordings[currentPassage];
+
+  // One preview player at a time: the play button toggles play/pause instead of
+  // starting another overlapping copy on every press.
+  const previewRef = useRef<HTMLAudioElement | null>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+
+  // Stop the preview when the recording changes (new take, reset, other passage) or on leaving.
+  useEffect(() => {
+    return () => {
+      const audio = previewRef.current;
+      if (audio) {
+        audio.pause();
+        URL.revokeObjectURL(audio.src);
+        previewRef.current = null;
+      }
+      setIsPreviewing(false);
+    };
+  }, [currentRecording]);
+
+  const togglePreview = () => {
+    if (!currentRecording) return;
+    let audio = previewRef.current;
+    if (!audio) {
+      audio = new Audio(URL.createObjectURL(currentRecording));
+      audio.onended = () => setIsPreviewing(false);
+      audio.onpause = () => setIsPreviewing(false);
+      audio.onplay = () => setIsPreviewing(true);
+      previewRef.current = audio;
+    }
+    if (audio.paused) {
+      audio.play().catch(() => setIsPreviewing(false));
+    } else {
+      audio.pause();
+    }
+  };
 
   const startRecording = async () => {
     try {
@@ -300,17 +335,12 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
             </button>
 
             <button 
-              onClick={() => {
-                if (currentRecording) {
-                  const url = URL.createObjectURL(currentRecording);
-                  const audio = new Audio(url);
-                  audio.play();
-                }
-              }}
+              onClick={togglePreview}
               disabled={!currentRecording}
+              aria-label={isPreviewing ? 'Pause recording' : 'Play recording'}
               className="w-12 h-12 rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center text-brand-text-muted hover:text-brand-light-text dark:hover:text-white hover:border-slate-500 transition-colors disabled:opacity-50"
             >
-              <Play className="w-5 h-5 ml-1" />
+              {isPreviewing ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-1" />}
             </button>
           </div>
         </div>
