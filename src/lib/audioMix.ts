@@ -2,8 +2,8 @@
 // Live playback: the voice keeps playing through its own <audio> element, and the
 // background layers play alongside it through Web Audio (looping, each with its own gain).
 // Download: the voice parts and the layers are rendered together with an
-// OfflineAudioContext and saved as a WAV file.
-import { encodeWav } from './wav';
+// OfflineAudioContext and saved as an MP3 file.
+import { encodeMp3 } from './mp3';
 
 export interface Bed {
   id: string;
@@ -208,14 +208,19 @@ export async function renderMix(o: RenderOptions): Promise<AudioBuffer> {
   return ctx.startRendering();
 }
 
-export function audioBufferToWav(buffer: AudioBuffer): Blob {
+async function audioBufferToMp3(buffer: AudioBuffer, onProgress?: (fraction: number) => void): Promise<Blob> {
   const channels: Float32Array[] = [];
   for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
-  return new Blob([encodeWav(channels, buffer.sampleRate)], { type: 'audio/wav' });
+  return new Blob(await encodeMp3(channels, buffer.sampleRate, 128, onProgress), { type: 'audio/mpeg' });
 }
 
-/** Mix voice clips (data URIs or URLs) with the chosen background and return a WAV blob. */
-export async function buildMixWav(voiceSources: string[], gap: number, settings: MixSettings): Promise<Blob> {
+/** Mix voice clips (data URIs or URLs) with the chosen background and return an MP3 blob. */
+export async function buildMixMp3(
+  voiceSources: string[],
+  gap: number,
+  settings: MixSettings,
+  onProgress?: (fraction: number) => void,
+): Promise<Blob> {
   const decoder = new OfflineAudioContext(2, 1, 44100);
   const unique = [...new Set(voiceSources)]; // a repeated confession is decoded once
   const decodedParts = new Map(unique.map((src, i) => [src, i]));
@@ -235,7 +240,7 @@ export async function buildMixWav(voiceSources: string[], gap: number, settings:
     music,
     musicVolume: settings.musicVolume,
   });
-  return audioBufferToWav(rendered);
+  return audioBufferToMp3(rendered, onProgress);
 }
 
 export function downloadBlob(blob: Blob, filename: string) {

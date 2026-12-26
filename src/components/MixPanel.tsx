@@ -70,7 +70,7 @@ export function MixPanel({ settings, onChange, onDownload, downloadStatus = null
           className={`w-full flex items-center justify-center gap-2 ${btn} text-black font-medium py-2.5 rounded-xl transition-opacity disabled:opacity-60`}
         >
           {downloadStatus !== null ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-          {downloadStatus ?? 'Download mix (WAV)'}
+          {downloadStatus ?? 'Download MP3'}
         </button>
       )}
       <span className="sr-only" aria-live="polite">{downloadStatus ?? ''}</span>

@@ -4,7 +4,7 @@ import { ScreenType } from '../types';
 import { bibleProvider } from '../lib/bibleProvider';
 import { BibleVersion, BibleBook, BibleVerse } from '../lib/BibleProviderTypes';
 import { unlockAudioElement, isUnlockClip } from '../lib/audioUnlock';
-import { backgroundPlayer, buildMixWav, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from '../lib/audioMix';
+import { backgroundPlayer, buildMixMp3, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from '../lib/audioMix';
 import { MixPanel } from '../components/MixPanel';
 
 // Verses are synthesized one at a time: playback starts as soon as the first verse is
@@ -403,7 +403,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     }
   };
 
-  // Render the whole chapter in the user's voice with the chosen background, as a WAV file.
+  // Render the whole chapter in the user's voice with the chosen background, as an MP3 file.
   const handleDownloadMix = async () => {
     if (isLoading || verses.length === 0 || downloadStatus !== null) return;
     if (!getVoice().voiceId) {
@@ -429,8 +429,8 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       };
       await Promise.all([worker(), worker()]); // stays within the TTS concurrency limit alongside playback
       setDownloadStatus('Mixing…');
-      const blob = await buildMixWav(sources, 0.6, mixSettings);
-      downloadBlob(blob, `${safeFileName(`${currentBook?.name ?? 'Psalm'} ${currentChapter}`)}-mix.wav`);
+      const blob = await buildMixMp3(sources, 0.6, mixSettings, (p) => setDownloadStatus(`Saving MP3 ${Math.round(p * 100)}%`));
+      downloadBlob(blob, `${safeFileName(`${currentBook?.name ?? 'Psalm'} ${currentChapter}`)}-mix.mp3`);
     } catch (e) {
       console.error(e);
       alert('Could not prepare the mix. Please try again.');

@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/wav.test.ts"
+    "test": "tsx --test src/lib/wav.test.ts src/lib/mp3.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -26,7 +26,8 @@
     "multer": "^2.3.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "vite": "^6.2.3"
+    "vite": "^6.2.3",
+    "wasm-media-encoders": "0.7.0"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",

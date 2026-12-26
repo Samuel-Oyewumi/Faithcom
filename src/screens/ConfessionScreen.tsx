@@ -3,7 +3,7 @@ import { Menu, UserCircle, Play, Pause, RotateCcw, RotateCw, Repeat, MoreHorizon
 import { ScreenType } from '../types';
 import { unlockAudioElement, isUnlockClip } from '../lib/audioUnlock';
 import { getConfessions, Confession } from '../lib/confessionsStore';
-import { backgroundPlayer, buildMixWav, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from '../lib/audioMix';
+import { backgroundPlayer, buildMixMp3, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from '../lib/audioMix';
 import { MixPanel } from '../components/MixPanel';
 
 interface ConfessionScreenProps {
@@ -144,9 +144,9 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
     if (!src || downloadStatus !== null) return;
     try {
       setDownloadStatus('Mixing…');
-      const blob = await buildMixWav(new Array(repeatCount).fill(src), pauseSeconds, mixSettings);
+      const blob = await buildMixMp3(new Array(repeatCount).fill(src), pauseSeconds, mixSettings, (p) => setDownloadStatus(`Saving MP3 ${Math.round(p * 100)}%`));
       const title = (activeConfession && CONFESSIONS[activeConfession]?.title) || 'confession';
-      downloadBlob(blob, `${safeFileName(title)}-x${repeatCount}-mix.wav`);
+      downloadBlob(blob, `${safeFileName(title)}-x${repeatCount}-mix.mp3`);
     } catch (e) {
       console.error(e);
       alert('Could not prepare the mix. Please try again.');
