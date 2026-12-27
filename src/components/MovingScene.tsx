@@ -3,11 +3,18 @@ import { fragmentFor, Picture, Scene, VERTEX } from '../lib/scenes';
 
 const FRAME_MS = 1000 / 30;
 const MAX_PIXELS = 420_000; // soft scenes look the same drawn small, and phones stay cool
+const PHOTO_PIXELS = 1_000_000; // a photograph has to stay sharp
 const MIN_PIXELS = 50_000;
 const SLOW_MS = 60; // slower than this on average: draw fewer pixels
 const FADE_S = 1.2;
 
-function build(gl: WebGLRenderingContext, scene: Scene) {
+const failed = new Set<string>(); // photographs that could not be loaded: their drawn scene is used
+
+const photoOf = (p: Picture) => (p.photo && !failed.has(p.photo.url) ? p.photo : undefined);
+const kindOf = (p: Picture) => (photoOf(p) ? 'photo' : p.scene);
+const keyOf = (p: Picture) => photoOf(p)?.url ?? `${p.scene} ${p.view}`;
+
+function build(gl: WebGLRenderingContext, scene: Scene | 'photo') {
   const program = gl.createProgram()!;
   for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragmentFor(scene)]] as const) {
     const shader = gl.createShader(type)!;
@@ -23,7 +30,7 @@ function build(gl: WebGLRenderingContext, scene: Scene) {
   gl.enableVertexAttribArray(at);
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
   const uniform = (name: string) => gl.getUniformLocation(program, name);
-  return { program, size: uniform('uSize'), time: uniform('uTime'), fade: uniform('uFade'), view: uniform('uView') };
+  return { program, size: uniform('uSize'), time: uniform('uTime'), fade: uniform('uFade'), view: uniform('uView'), shape: uniform('uShape'), water: uniform('uWater'), mist: uniform('uMist'), sky: uniform('uSky'), skyLight: uniform('uSkyLight'), flame: uniform('uFlame'), night: uniform('uNight'), rain: uniform('uRain'), wind: uniform('uWind') };
 }
 
 /** Fills its parent with a moving scene. Without WebGL the parent's own background shows. */
@@ -41,19 +48,59 @@ export function MovingScene({ picture }: { picture: Picture }) {
     }
     const still = matchMedia('(prefers-reduced-motion: reduce)');
     let shown = wanted.current;
-    let drawn: ReturnType<typeof build>;
+    let drawn: ReturnType<typeof build> | null = null;
+    let texture: WebGLTexture | null = null;
     let fade = 0;
     let last = performance.now();
     let frame = 0;
-    let pixels = MAX_PIXELS;
+    let slower = 1; // how much smaller it is drawn on a slow phone
+    let loading = '';
+    let ready: { url: string; image: HTMLImageElement } | null = null;
     let average = FRAME_MS;
 
-    const isShown = () => shown.scene === wanted.current.scene && shown.view === wanted.current.view;
+    const isShown = () => keyOf(shown) === keyOf(wanted.current);
+
+    // The next photograph is fetched while the present picture is still up
+    const isReady = (url: string) => {
+      if (ready?.url === url) return true;
+      if (loading !== url) {
+        loading = url;
+        const image = new Image();
+        image.onload = () => { if (loading === url) ready = { url, image }; };
+        image.onerror = () => { failed.add(url); loading = ''; };
+        image.src = url;
+      }
+      return false;
+    };
+
+    const show = (next: Picture) => {
+      if (drawn) gl.deleteProgram(drawn.program);
+      drawn = build(gl, kindOf(next));
+      const photo = photoOf(next);
+      if (photo && ready) {
+        if (!texture) texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, ready.image);
+        for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.uniform1f(drawn.shape, photo.shape);
+        gl.uniform2f(drawn.water, photo.water?.[0] ?? 0, photo.water?.[1] ?? 0);
+        gl.uniform1f(drawn.mist, photo.mist ?? 0);
+        gl.uniform1f(drawn.sky, photo.sky);
+        gl.uniform1f(drawn.skyLight, photo.skyLight ?? 0.56);
+        gl.uniform2f(drawn.flame, photo.flame?.[0] ?? 0, photo.flame?.[1] ?? 0);
+        gl.uniform1f(drawn.night, photo.night ? 1 : 0);
+      }
+      shown = next;
+    };
 
     const setUp = () => {
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      drawn = build(gl, shown.scene);
+      drawn = null;
+      texture = null;
+      fade = 0;
     };
 
     const draw = (now: number) => {
@@ -62,14 +109,21 @@ export function MovingScene({ picture }: { picture: Picture }) {
       const took = Math.min(500, now - last);
       const step = Math.min(100, took) / 1000 / FADE_S;
       average += (took - average) * 0.15;
-      if (average > SLOW_MS && pixels > MIN_PIXELS) {
-        pixels = Math.max(MIN_PIXELS, pixels / 2);
+      if (average > SLOW_MS && slower < 16) {
+        slower *= 2;
         average = FRAME_MS;
       }
       last = now;
       const { clientWidth: w, clientHeight: h } = canvas;
       if (!w || !h) return;
-      const scale = Math.min(1, Math.sqrt(pixels / (w * h)));
+      if (!drawn) {
+        const first = photoOf(wanted.current);
+        if (first && !isReady(first.url)) return;
+        show(wanted.current);
+      }
+      const isPhoto = photoOf(shown) !== undefined;
+      const pixels = Math.max(MIN_PIXELS, (isPhoto ? PHOTO_PIXELS : MAX_PIXELS) / slower);
+      const scale = Math.min(isPhoto ? devicePixelRatio : 1, Math.sqrt(pixels / (w * h)));
       const width = Math.round(w * scale);
       const height = Math.round(h * scale);
       if (canvas.width !== width || canvas.height !== height) {
@@ -78,18 +132,18 @@ export function MovingScene({ picture }: { picture: Picture }) {
         gl.viewport(0, 0, width, height);
       }
       // Another picture is due: fade this one out, then the new one in
-      fade = Math.max(0, Math.min(1, fade + (isShown() ? step : -step)));
-      if (fade === 0 && !isShown()) {
-        if (shown.scene !== wanted.current.scene) {
-          gl.deleteProgram(drawn.program);
-          drawn = build(gl, wanted.current.scene);
-        }
-        shown = wanted.current;
-      }
+      const nextPhoto = photoOf(wanted.current);
+      const waiting = !isShown() && nextPhoto !== undefined && !isReady(nextPhoto.url);
+      fade = Math.max(0, Math.min(1, fade + (isShown() || waiting ? step : -step)));
+      if (fade === 0 && !isShown()) show(wanted.current);
+      if (!drawn) return;
       gl.uniform2f(drawn.size, width, height);
       gl.uniform1f(drawn.time, still.matches ? 20 : (now / 1000) % 3600);
       gl.uniform1f(drawn.fade, fade);
-      gl.uniform1f(drawn.view, shown.view % 60);
+      gl.uniform1f(drawn.view, isPhoto ? 0 : shown.view % 60);
+      const { weather } = photoOf(shown)?.indoors ? shown : wanted.current; // the sound may change while a picture is up
+      gl.uniform1f(drawn.rain, weather === 'rain' ? 1 : 0);
+      gl.uniform1f(drawn.wind, weather === 'wind' ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
@@ -102,9 +156,10 @@ export function MovingScene({ picture }: { picture: Picture }) {
       cancelAnimationFrame(frame);
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', setUp);
-      gl.deleteProgram(drawn.program);
+      if (drawn) gl.deleteProgram(drawn.program);
+      gl.deleteTexture(texture);
     };
   }, []);
 
-  return <canvas ref={canvasRef} data-scene={picture.scene} data-view={picture.view} aria-hidden="true" className="absolute inset-0 w-full h-full" />;
+  return <canvas ref={canvasRef} data-scene={picture.scene} data-photo={picture.photo?.url} data-view={picture.view} aria-hidden="true" className="absolute inset-0 w-full h-full" />;
 }

@@ -21,6 +21,10 @@ encoded to 96 kbps (ambience) / 112 kbps (music) MP3.
 To regenerate the synthesized files: `python scripts/synth_beds.py <outdir>` (needs numpy), then
 encode each WAV with ffmpeg, e.g. `ffmpeg -i rain.wav -c:a libmp3lame -b:a 96k public/ambience/rain.mp3`.
 
+## Pictures
+
+- `public/watch/`, all 14 pictures: made with Google Gemini by the FaithCom owner
+
 ## Fonts
 
 Bundled from the npm packages `@fontsource-variable/inter` and `@fontsource-variable/playfair-display`,

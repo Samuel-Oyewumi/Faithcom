@@ -614,6 +614,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   };
 
   // Render the whole chapter in the user's voice with the chosen background, as an MP3 file.
+  // Not on currentChapter: while the next chapter loads, the picture stays until its words are here
+  const picture = useMemo(() => pictureFor(mixSettings.ambience, currentChapter, currentIndex, verses), [mixSettings.ambience, currentIndex, verses]);
+
   const handleDownloadMix = async () => {
     if (isLoading || verses.length === 0 || downloadStatus !== null) return;
     if (!getVoice().voiceId) {
@@ -1013,7 +1016,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
 
       {!isReadingMode && (
         <WatchView
-          picture={pictureFor(mixSettings.ambience, currentChapter, currentIndex)}
+          picture={picture}
           place={intro ? '' : `${currentBook?.name ?? 'Psalm'} ${currentChapter}${verses[currentIndex] ? `:${verses[currentIndex].number}` : ''}`}
           text={isLoading ? '' : intro?.replace(/\.$/, '') ?? verses[currentIndex]?.text ?? error}
           isPlaying={isPlaying}
