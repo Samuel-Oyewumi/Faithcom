@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronLeft, ChevronDown, Bookmark, Play, Pause, SkipBack, SkipForward, Music, PenTool, Repeat, Repeat1, BookOpen, MonitorPlay, Highlighter, Loader2, X, Moon, MoreHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronDown, Bookmark, Play, Pause, SkipBack, SkipForward, Music, PenTool, Repeat, Repeat1, BookOpen, MonitorPlay, Highlighter, Loader2, X, Moon, SlidersHorizontal } from 'lucide-react';
 import { ScreenType } from '../types';
 import { bibleProvider } from '../lib/bibleProvider';
 import { BibleVersion, BibleBook, BibleVerse } from '../lib/BibleProviderTypes';
@@ -7,6 +7,7 @@ import { unlockAudioElement, isUnlockClip } from '../lib/audioUnlock';
 import { backgroundPlayer, buildMixMp3, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from '../lib/audioMix';
 import { MixPanel } from '../components/MixPanel';
 import { VoiceControls } from '../components/VoiceControls';
+import { BottomSheet } from '../components/BottomSheet';
 import { WatchView } from '../components/WatchView';
 import { BookPicker } from '../components/BookPicker';
 import { sceneFor } from '../lib/scenes';
@@ -66,7 +67,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     return saved ? parseFloat(saved) : 1;
   });
   
-  const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+  const [sheet, setSheet] = useState<'voice' | 'sound' | null>(null); // settings stay out of the way until asked for
 
   // Delivery: tone of voice and quiet time between verses
   const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>(() => asVoiceStyle(localStorage.getItem('faithcom-reading-style')));
@@ -80,7 +81,6 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
 
   // Background ambience / music mixed under the voice
   const [mixSettings, setMixSettings] = useState<MixSettings>(loadMixSettings);
-  const [showMix, setShowMix] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState<string | null>(null);
 
   useEffect(() => {
@@ -620,7 +620,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   const progressPercent = totalDuration > 0 ? Math.min(100, (currentTime / totalDuration) * 100) : 0;
 
   return (
-    <div className="min-h-screen bg-brand-light-bg dark:bg-brand-bg flex flex-col pb-6 relative">
+    // Exactly the height of the screen: the scripture scrolls and the player stays in reach.
+    // A phone held sideways is too short for that, so there the page scrolls instead.
+    <div className="h-dvh min-h-[34rem] bg-brand-light-bg dark:bg-brand-bg flex flex-col pb-2 relative">
       {/* Header */}
       <header inert={!isReadingMode} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-6 pt-4 pb-1 [&>:first-child]:justify-self-start">
         <button onClick={() => onNavigate('home')} className="text-brand-gold p-1 -ml-1">
@@ -677,7 +679,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         {/* Text Body */}
           <div 
             ref={containerRef}
-            className="w-full max-w-md bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 p-6 rounded-3xl mb-8 flex-1 overflow-y-auto scrollbar-hide relative min-h-0"
+            className="w-full max-w-md bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 p-6 rounded-3xl mb-4 flex-1 overflow-y-auto scrollbar-hide relative min-h-0"
           >
             {isLoading ? (
               <div className="flex justify-center items-center h-full">
@@ -715,27 +717,27 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                       <sup className={`text-xs mr-2 ${isActive ? 'text-brand-gold' : 'text-brand-text-muted'}`}>{segment.number}</sup>
                       {verseWords(segment, index)}
                       {isActive && (
-                        <button
-                          type="button"
-                          aria-label={repeatLabel}
-                          title={repeatLabel}
-                          onClick={(e) => { e.stopPropagation(); cycleRepeat(); }}
-                          className={`w-11 h-11 -my-3 ml-1 align-middle inline-flex items-center justify-center rounded-full transition-colors ${repeatOn ? 'text-brand-gold' : 'text-slate-600 dark:text-brand-text-muted'}`}
-                        >
-                          <span className={`w-8 h-8 inline-flex items-center justify-center rounded-full ${repeatOn ? 'bg-brand-gold text-black' : ''}`}><RepeatIcon className="w-5 h-5" /></span>
-                        </button>
-                      )}
-                      {isActive && (
-                        <button
-                          type="button"
-                          aria-label="Stress words"
-                          aria-pressed={stressing === index}
-                          title="Stress words"
-                          onClick={(e) => { e.stopPropagation(); openStressing(index); }}
-                          className="w-11 h-11 -my-3 align-middle inline-flex items-center justify-center rounded-full text-slate-600 dark:text-brand-text-muted"
-                        >
-                          <span className={`w-8 h-8 inline-flex items-center justify-center rounded-full ${stressing === index ? 'bg-brand-gold text-black' : ''}`}><Highlighter className="w-5 h-5" /></span>
-                        </button>
+                        <span className="whitespace-nowrap">
+                          <button
+                            type="button"
+                            aria-label={repeatLabel}
+                            title={repeatLabel}
+                            onClick={(e) => { e.stopPropagation(); cycleRepeat(); }}
+                            className={`w-11 h-11 -my-3 ml-1 align-middle inline-flex items-center justify-center rounded-full transition-colors ${repeatOn ? 'text-brand-gold' : 'text-slate-600 dark:text-brand-text-muted'}`}
+                          >
+                            <span className={`w-8 h-8 inline-flex items-center justify-center rounded-full ${repeatOn ? 'bg-brand-gold text-black' : ''}`}><RepeatIcon className="w-5 h-5" /></span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Stress words"
+                            aria-pressed={stressing === index}
+                            title="Stress words"
+                            onClick={(e) => { e.stopPropagation(); openStressing(index); }}
+                            className="w-11 h-11 -my-3 align-middle inline-flex items-center justify-center rounded-full text-slate-600 dark:text-brand-text-muted"
+                          >
+                            <span className={`w-8 h-8 inline-flex items-center justify-center rounded-full ${stressing === index ? 'bg-brand-gold text-black' : ''}`}><Highlighter className="w-5 h-5" /></span>
+                          </button>
+                        </span>
                       )}
                       {stressing === index && (
                         <span className="block mt-2 font-sans text-sm leading-snug text-slate-600 dark:text-slate-300">
@@ -752,7 +754,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
           </div>
 
         {/* Player Bottom Bar */}
-        <div className="w-full max-w-md bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 rounded-3xl p-5 mb-4 shadow-xl shrink-0 mt-auto">
+        <div className="w-full max-w-md bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 rounded-3xl px-5 pt-3 pb-5 mb-2 shadow-xl shrink-0 mt-auto">
           <div className="flex items-center justify-between gap-2 mb-2">
             <div className="min-w-0">
               <p className="text-brand-light-text dark:text-white text-sm font-medium truncate">{currentBook ? currentBook.name : 'Psalms'} {currentChapter}</p>
@@ -773,65 +775,28 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
               </button>
               <button
                 type="button"
-                onClick={() => setShowMix(!showMix)}
+                onClick={() => setSheet('sound')}
                 aria-label="Background sounds and music"
-                aria-expanded={showMix}
+                aria-haspopup="dialog"
                 title="Background sounds and music"
-                className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${showMix || mixSettings.ambience !== 'none' || mixSettings.music !== 'none' ? 'text-brand-gold' : 'text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white'}`}
+                className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${mixSettings.ambience !== 'none' || mixSettings.music !== 'none' ? 'text-brand-gold' : 'text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white'}`}
               >
                 <Music className="w-5 h-5" />
               </button>
               <button
                 type="button"
-                onClick={() => setShowOptionsMenu(!showOptionsMenu)}
-                aria-label="Speed and sleep timer"
-                aria-expanded={showOptionsMenu}
+                onClick={() => setSheet('voice')}
+                aria-label="Voice and sleep timer"
+                aria-haspopup="dialog"
+                title="Voice and sleep timer"
                 className="w-11 h-11 rounded-full flex items-center justify-center transition-colors text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white relative"
               >
-                <MoreHorizontal className="w-5 h-5" />
+                <SlidersHorizontal className="w-5 h-5" />
                 {sleepTimer !== null && (
                   <span className="absolute top-1 right-1 w-2 h-2 bg-brand-gold rounded-full"></span>
                 )}
               </button>
               
-              {showOptionsMenu && (
-                <div className="absolute bottom-full right-0 mb-2 w-48 bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-50 overflow-hidden text-sm">
-                  <div className="p-3 border-b border-slate-200 dark:border-slate-800/50">
-                    <p className="text-xs text-brand-text-muted uppercase tracking-wider mb-2 font-bold px-2">Playback Speed</p>
-                    <div className="flex flex-wrap gap-1">
-                      {[0.5, 0.75, 1, 1.25, 1.5, 2].map(speed => (
-                        <button
-                          key={speed}
-                          onClick={() => { setPlaybackSpeed(speed); setShowOptionsMenu(false); }}
-                          className={`px-2 py-1 rounded-full text-xs font-medium transition-colors ${playbackSpeed === speed ? 'bg-brand-gold text-brand-bg' : 'text-brand-text-muted hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-                        >
-                          {speed}x
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="p-3">
-                    <p className="text-xs text-brand-text-muted uppercase tracking-wider mb-2 font-bold px-2">Sleep Timer</p>
-                    <div className="flex flex-wrap gap-1">
-                      <button
-                        onClick={() => { handleSleepTimerSelect(null); setShowOptionsMenu(false); }}
-                        className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${sleepTimer === null ? 'bg-brand-gold text-brand-bg' : 'text-brand-text-muted hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-                      >
-                        Off
-                      </button>
-                      {[15, 30, 45, 60, 120].map(mins => (
-                        <button
-                          key={mins}
-                          onClick={() => { handleSleepTimerSelect(mins); setShowOptionsMenu(false); }}
-                          className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${sleepTimer === mins ? 'bg-brand-gold text-brand-bg' : 'text-brand-text-muted hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-                        >
-                          {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
@@ -875,7 +840,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
           </div>
 
           {/* Progress */}
-          <div className="flex items-center gap-3 mb-4">
+          <div className="flex items-center gap-3">
             <span className="text-brand-text-muted text-xs w-8 text-right shrink-0">{formatTime(currentTime)}</span>
             <div className="flex-1 h-1 bg-slate-200 dark:bg-slate-800 rounded-full relative">
               <div className="absolute top-0 left-0 bottom-0 bg-brand-gold rounded-full" style={{ width: `${progressPercent}%` }}></div>
@@ -896,6 +861,11 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
             </span>
           </div>
 
+        </div>
+      </main>
+
+      {sheet === 'voice' && (
+        <BottomSheet title="Voice" onClose={() => setSheet(null)}>
           <VoiceControls
             style={voiceStyle}
             onStyleChange={changeVoiceStyle}
@@ -906,17 +876,30 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
             pause={versePause}
             onPauseChange={setVersePause}
           />
-
-          {showMix && (
-            <MixPanel
-              settings={mixSettings}
-              onChange={setMixSettings}
-              onDownload={handleDownloadMix}
-              downloadStatus={downloadStatus}
-            />
-          )}
-        </div>
-      </main>
+          <h3 className="mt-7 mb-3 text-sm font-medium text-brand-light-text dark:text-white">
+            Sleep timer
+            {sleepTimerRemaining !== null && <span className="font-normal text-slate-600 dark:text-brand-text-muted">, stops in {Math.ceil(sleepTimerRemaining / 60)} min</span>}
+          </h3>
+          <div role="group" aria-label="Sleep timer" className="grid grid-cols-6 gap-1 rounded-full p-1 bg-slate-100 dark:bg-slate-900">
+            {[null, 15, 30, 45, 60, 120].map((mins) => (
+              <button
+                key={mins ?? 'off'}
+                type="button"
+                aria-pressed={sleepTimer === mins}
+                onClick={() => handleSleepTimerSelect(mins)}
+                className={`min-h-9 rounded-full text-xs font-medium transition-colors ${sleepTimer === mins ? 'bg-brand-gold text-black' : 'text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white'}`}
+              >
+                {mins === null ? 'Off' : mins >= 60 ? `${mins / 60}h` : `${mins}m`}
+              </button>
+            ))}
+          </div>
+        </BottomSheet>
+      )}
+      {sheet === 'sound' && (
+        <BottomSheet title="Sound" onClose={() => setSheet(null)}>
+          <MixPanel settings={mixSettings} onChange={setMixSettings} onDownload={handleDownloadMix} downloadStatus={downloadStatus} />
+        </BottomSheet>
+      )}
 
       {!isReadingMode && (
         <WatchView
