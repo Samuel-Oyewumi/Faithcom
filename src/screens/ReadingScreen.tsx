@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronLeft, ChevronDown, Bookmark, Play, Pause, SkipBack, SkipForward, Volume2, Music, PenTool, Repeat, BookOpen, Headphones, Loader2, X, Moon, MoreHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronDown, Bookmark, Play, Pause, SkipBack, SkipForward, Volume2, Music, PenTool, Repeat, Repeat1, BookOpen, Headphones, Loader2, X, Moon, MoreHorizontal } from 'lucide-react';
 import { ScreenType } from '../types';
 import { bibleProvider } from '../lib/bibleProvider';
 import { BibleVersion, BibleBook, BibleVerse } from '../lib/BibleProviderTypes';
@@ -10,6 +10,7 @@ import { VoiceControls } from '../components/VoiceControls';
 import { asVoiceStyle, VoiceStyle } from '../lib/voiceStyle';
 import { addActivity } from '../lib/activity';
 import { readingHandoff } from '../lib/dailyVerse';
+import { neighbourChapter } from '../lib/chapters';
 
 // Verses are synthesized one at a time: playback starts as soon as the first verse is
 // ready (~2s) while the next few are prepared in the background. Fish Audio allows
@@ -25,6 +26,7 @@ interface ReadingScreenProps {
 
 interface Segment {
   text: string;
+  title?: string; // shown above the verse, never read
   startTime: number;
   endTime: number;
   number: number;
@@ -34,7 +36,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   // Player State
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [isLooping, setIsLooping] = useState(false);
+  const [isLooping, setIsLooping] = useState(false); // the whole chapter
+  const [repeatVerse, setRepeatVerse] = useState<number | null>(null); // index of the one verse to keep reading
+  const playNextChapterRef = useRef(false); // moved to another chapter while reading: carry on there
   const [isReadingMode, setIsReadingMode] = useState(true);
   const [isGeneratingTTS, setIsGeneratingTTS] = useState(false);
   const [syncWarning, setSyncWarning] = useState<string | null>(null);
@@ -76,6 +80,8 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     saveMixSettings(mixSettings);
     backgroundPlayer.update(mixSettings, isPlaying);
   }, [mixSettings, isPlaying]);
+
+  useEffect(() => backgroundPlayer.setVoiceVolume(audioRef.current, mixSettings.voiceVolume), [mixSettings.voiceVolume]);
 
   useEffect(() => () => backgroundPlayer.stop(), []);
 
@@ -212,15 +218,19 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   // Load verses when selection changes
   useEffect(() => {
     if (!currentVersion || !currentBook) return;
+    let stale = false; // another chapter was chosen before this one arrived
     async function loadChapter() {
       pausePlayback(); // stop the previous chapter right away, not after the new one loads
       setIsLoading(true);
       setError('');
       setSyncWarning(null);
+      setRepeatVerse(null);
       try {
         const rawVerses = await bibleProvider.getChapter(currentVersion!.id, currentBook!.id, currentChapter);
+        if (stale) return;
         const mappedSegments = rawVerses.map((v, i) => ({
           text: v.text,
+          title: i === 0 ? v.title : undefined,
           number: v.number,
           startTime: i * 5,
           endTime: (i + 1) * 5,
@@ -232,7 +242,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
           setCurrentIndex(Math.max(0, mappedSegments.findIndex((s) => s.number === target.verse)));
         }
       } catch (e) {
+        if (stale) return;
         console.error(e);
+        playNextChapterRef.current = false;
         setError("Failed to load chapter.");
         if (currentBook?.id === 'PSA' && currentChapter === 23) {
           setVerses(fallbackSegments);
@@ -242,10 +254,11 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
           resetPlayback(0);
         }
       } finally {
-        setIsLoading(false);
+        if (!stale) setIsLoading(false);
       }
     }
     loadChapter();
+    return () => { stale = true; };
   }, [currentVersion, currentBook, currentChapter]);
 
   useEffect(() => {
@@ -362,12 +375,19 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   const playVerseRef = useRef(playVerse);
   playVerseRef.current = playVerse; // the timer below must use the latest speed and verses
 
+  // The chapter chosen with Next or Previous has arrived: carry on reading
+  useEffect(() => {
+    if (isLoading || verses.length === 0 || !playNextChapterRef.current) return;
+    playNextChapterRef.current = false;
+    playVerseRef.current(0);
+  }, [isLoading, verses]);
+
   // Leave quiet time to take the verse in, then read the next one.
   const playAfterPause = (index: number) => {
     const token = playTokenRef.current;
     gapNextRef.current = index;
     setTimeout(() => {
-      if (token === playTokenRef.current) playVerseRef.current(index);
+      if (token === playTokenRef.current) playVerseRef.current(gapNextRef.current ?? index);
     }, versePause * 1000);
   };
 
@@ -418,14 +438,35 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     startFrom(currentIndex);
   };
 
-  const skipVerse = (delta: number) => {
-    const target = Math.min(verses.length - 1, Math.max(0, currentIndex + delta));
-    if (isPlaying) {
-      audioRef.current?.pause();
-      playVerse(target);
-    } else {
-      setCurrentIndex(target);
-      setCurrentTime(timeline[target]?.startTime ?? 0);
+  const previousChapter = currentBook && neighbourChapter(books, currentBook.id, currentChapter, -1);
+  const nextChapter = currentBook && neighbourChapter(books, currentBook.id, currentChapter, 1);
+
+  const goToChapter = (target: typeof nextChapter) => {
+    if (!target) return;
+    if (isPlaying) playNextChapterRef.current = true; // stays on through several quick taps
+    openAtRef.current = null;
+    setCurrentBook(target.book);
+    setCurrentChapter(target.chapter);
+  };
+
+  const readVerse = (index: number) => {
+    if (index !== repeatVerse) setRepeatVerse(null);
+    startFrom(index);
+  };
+
+  // Like a music player: off, then this verse, then the whole chapter, then off again
+  const RepeatIcon = repeatVerse !== null ? Repeat1 : Repeat;
+  const repeatLabel = `Repeat: ${repeatVerse !== null ? 'this verse' : isLooping ? 'whole chapter' : 'off'}`;
+  const repeatOn = repeatVerse !== null || isLooping;
+
+  const cycleRepeat = () => {
+    const toVerse = !repeatOn;
+    setIsLooping(repeatVerse !== null);
+    setRepeatVerse(toVerse ? currentIndex : null);
+    // Changed in the quiet after a verse: decide again what comes next
+    if (gapNextRef.current !== null) {
+      const next = currentIndex + 1;
+      gapNextRef.current = toVerse ? currentIndex : next < verses.length ? next : 0;
     }
   };
 
@@ -451,7 +492,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     if (isUnlockClip(audioRef.current)) return; // the silent iOS unlock clip, not a verse
     if (audibleTokenRef.current !== playTokenRef.current) return; // paused at the very moment the verse ended
     addActivity('verses');
-    if (currentIndex + 1 < verses.length) {
+    if (repeatVerse === currentIndex) {
+      playAfterPause(currentIndex);
+    } else if (currentIndex + 1 < verses.length) {
       playAfterPause(currentIndex + 1);
     } else if (isLooping) {
       playAfterPause(0);
@@ -599,6 +642,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                     {syncWarning}
                   </div>
                 )}
+                {timeline[0]?.title && <p className="font-sans text-sm leading-snug text-slate-600 dark:text-brand-text-muted">{timeline[0].title}</p>}
                 {timeline.map((segment, index) => {
                   const isActive = index === activeIndex;
                   const isPast = finished || index < activeIndex;
@@ -612,12 +656,23 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                     <p
                       key={index}
                       ref={isActive ? activeRef : null}
-                      onClick={() => startFrom(index)}
-                      title="Read from this verse"
+                      onClick={() => readVerse(index)}
+                      title="Read this verse"
                       className={`cursor-pointer transition-all duration-500 ease-in-out ${isActive ? 'text-brand-gold scale-105 origin-left' : opacityClass}`}
                     >
                       <sup className={`text-xs mr-2 ${isActive ? 'text-brand-gold' : 'text-brand-text-muted'}`}>{segment.number}</sup>
                       {segment.text}
+                      {isActive && (
+                        <button
+                          type="button"
+                          aria-label={repeatLabel}
+                          title={repeatLabel}
+                          onClick={(e) => { e.stopPropagation(); cycleRepeat(); }}
+                          className={`w-11 h-11 -my-3 ml-1 align-middle inline-flex items-center justify-center rounded-full transition-colors ${repeatOn ? 'text-brand-gold' : 'text-slate-600 dark:text-brand-text-muted'}`}
+                        >
+                          <span className={`w-8 h-8 inline-flex items-center justify-center rounded-full ${repeatOn ? 'bg-brand-gold text-black' : ''}`}><RepeatIcon className="w-5 h-5" /></span>
+                        </button>
+                      )}
                     </p>
                   );
                 })}
@@ -640,64 +695,40 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
 
         {/* Player Bottom Bar */}
         <div className="w-full max-w-md bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 rounded-3xl p-5 mb-4 shadow-xl shrink-0 mt-auto">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-brand-gold">
-                <Volume2 className="w-5 h-5" />
-              </div>
-              <div className="overflow-hidden max-w-[120px]">
-                <p className="text-brand-light-text dark:text-white text-sm font-medium truncate">Your Voice</p>
-                <p className="text-brand-text-muted text-xs truncate">Reading {currentBook ? currentBook.name : 'Psalm'} {currentChapter}</p>
-              </div>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="min-w-0">
+              <p className="text-brand-light-text dark:text-white text-sm font-medium truncate">{currentBook ? currentBook.name : 'Psalms'} {currentChapter}</p>
+              <p className="text-slate-600 dark:text-brand-text-muted text-xs truncate">
+                {repeatVerse !== null && verses[repeatVerse] ? `Repeating verse ${verses[repeatVerse].number}` : isLooping ? 'Repeating the chapter' : 'In your voice'}
+              </p>
             </div>
-            
-            <div className="flex items-center gap-4 shrink-0 relative">
+
+            <div className="flex items-center shrink-0 relative">
               <button
                 type="button"
-                onClick={() => skipVerse(-1)}
-                disabled={verses.length === 0 || currentIndex === 0}
-                aria-label="Previous verse"
-                className="text-brand-text-muted hover:text-brand-light-text dark:text-white transition-colors relative hidden sm:block disabled:opacity-30"
+                onClick={cycleRepeat}
+                aria-label={repeatLabel}
+                title={repeatLabel}
+                className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${repeatOn ? 'bg-brand-gold text-black' : 'text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white'}`}
               >
-                <SkipBack className="w-5 h-5" />
+                <RepeatIcon className="w-5 h-5" />
               </button>
-              
-              <button 
-                onClick={handlePlayToggle}
-                disabled={isLoading || verses.length === 0}
-                aria-label={isPlaying ? 'Pause' : 'Play chapter'}
-                className="w-12 h-12 bg-brand-gold rounded-full flex items-center justify-center hover:scale-105 transition-transform shadow-[0_0_15px_rgba(212,165,55,0.2)] disabled:opacity-50"
-              >
-                {isGeneratingTTS ? (
-                  <Loader2 className="w-5 h-5 text-brand-bg animate-spin" />
-                ) : isPlaying ? (
-                  <Pause className="w-5 h-5 text-brand-bg fill-current" />
-                ) : (
-                  <Play className="w-5 h-5 text-brand-bg fill-current ml-1" />
-                )}
-              </button>
-              <audio ref={audioRef} onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={handleAudioEnded} className="hidden" />
-
               <button
                 type="button"
-                onClick={() => skipVerse(1)}
-                disabled={verses.length === 0 || currentIndex >= verses.length - 1}
-                aria-label="Next verse"
-                className="text-brand-text-muted hover:text-brand-light-text dark:text-white transition-colors relative hidden sm:block disabled:opacity-30"
+                onClick={() => setShowMix(!showMix)}
+                aria-label="Background sounds and music"
+                aria-expanded={showMix}
+                title="Background sounds and music"
+                className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${showMix || mixSettings.ambience !== 'none' || mixSettings.music !== 'none' ? 'text-brand-gold' : 'text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white'}`}
               >
-                <SkipForward className="w-5 h-5" />
+                <Music className="w-5 h-5" />
               </button>
-
-              <button 
-                onClick={() => setIsLooping(!isLooping)}
-                className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${isLooping ? 'bg-brand-gold text-brand-bg' : 'text-brand-text-muted hover:text-brand-light-text dark:text-white opacity-50'}`}
-              >
-                <Repeat className="w-4 h-4" />
-              </button>
-
               <button
+                type="button"
                 onClick={() => setShowOptionsMenu(!showOptionsMenu)}
-                className="w-10 h-10 rounded-full flex items-center justify-center transition-colors text-brand-text-muted hover:text-brand-light-text dark:text-white opacity-50 relative"
+                aria-label="Speed and sleep timer"
+                aria-expanded={showOptionsMenu}
+                className="w-11 h-11 rounded-full flex items-center justify-center transition-colors text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white relative"
               >
                 <MoreHorizontal className="w-5 h-5" />
                 {sleepTimer !== null && (
@@ -746,6 +777,45 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
             </div>
           </div>
 
+          <div className="flex items-center justify-center gap-8 mb-4">
+            <button
+              type="button"
+              onClick={() => goToChapter(previousChapter)}
+              disabled={!previousChapter}
+              aria-label="Previous chapter"
+              title={previousChapter ? `${previousChapter.book.name} ${previousChapter.chapter}` : undefined}
+              className="w-11 h-11 rounded-full flex items-center justify-center transition-colors text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white disabled:opacity-30"
+            >
+              <SkipBack className="w-6 h-6" />
+            </button>
+            <button
+              type="button"
+              onClick={handlePlayToggle}
+              disabled={isLoading || verses.length === 0}
+              aria-label={isPlaying ? 'Pause' : 'Play chapter'}
+              className="w-14 h-14 bg-brand-gold rounded-full flex items-center justify-center transition-transform active:scale-95 disabled:opacity-50"
+            >
+              {isGeneratingTTS ? (
+                <Loader2 className="w-6 h-6 text-brand-bg animate-spin" />
+              ) : isPlaying ? (
+                <Pause className="w-6 h-6 text-brand-bg fill-current" />
+              ) : (
+                <Play className="w-6 h-6 text-brand-bg fill-current ml-1" />
+              )}
+            </button>
+            <audio ref={audioRef} onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={handleAudioEnded} className="hidden" />
+            <button
+              type="button"
+              onClick={() => goToChapter(nextChapter)}
+              disabled={!nextChapter}
+              aria-label="Next chapter"
+              title={nextChapter ? `${nextChapter.book.name} ${nextChapter.chapter}` : undefined}
+              className="w-11 h-11 rounded-full flex items-center justify-center transition-colors text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white disabled:opacity-30"
+            >
+              <SkipForward className="w-6 h-6" />
+            </button>
+          </div>
+
           {/* Progress */}
           <div className="flex items-center gap-3 mb-4">
             <span className="text-brand-text-muted text-xs w-8 text-right shrink-0">{formatTime(currentTime)}</span>
@@ -755,7 +825,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
             </div>
             <span className="text-brand-text-muted text-xs w-8 relative shrink-0">
               {formatTime(totalDuration)}
-              {(isLooping || sleepTimer !== null) && (
+              {sleepTimer !== null && (
                 <span className="absolute -top-4 right-0 text-[9px] text-brand-gold tracking-wider uppercase font-bold whitespace-nowrap flex items-center gap-1">
                   {sleepTimer !== null && (
                     <span className="flex items-center">
@@ -763,29 +833,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                       {Math.ceil((sleepTimerRemaining || 0) / 60)}m
                     </span>
                   )}
-                  {isLooping && sleepTimer !== null && <span className="opacity-50">•</span>}
-                  {isLooping && 'LOOP'}
                 </span>
               )}
             </span>
-          </div>
-
-          {/* Volume / Music Controls */}
-          <div className="flex justify-between items-center px-1">
-            <Volume2 className="w-4 h-4 text-brand-text-muted" />
-            <div className="flex-1 mx-4 h-1 bg-slate-200 dark:bg-slate-800 rounded-full relative">
-              <div className="absolute top-0 left-0 bottom-0 bg-brand-gold/50 rounded-full w-[60%]"></div>
-              <div className="absolute top-1/2 left-[60%] -translate-x-1/2 -translate-y-1/2 w-2 h-2 bg-brand-gold rounded-full"></div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowMix(!showMix)}
-              aria-label="Background sounds and music"
-              aria-expanded={showMix}
-              className={`${showMix || mixSettings.ambience !== 'none' || mixSettings.music !== 'none' ? 'text-brand-gold' : 'text-brand-text-muted'} hover:text-brand-gold transition-colors`}
-            >
-              <Music className="w-4 h-4" />
-            </button>
           </div>
 
           <VoiceControls
@@ -793,6 +843,8 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
             onStyleChange={changeVoiceStyle}
             speed={playbackSpeed}
             onSpeedChange={setPlaybackSpeed}
+            volume={mixSettings.voiceVolume}
+            onVolumeChange={(voiceVolume) => setMixSettings({ ...mixSettings, voiceVolume })}
             pause={versePause}
             onPauseChange={setVersePause}
           />
@@ -884,6 +936,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                       <button
                         key={i}
                         onClick={() => {
+                          playNextChapterRef.current = false;
                           openAtRef.current = null; // a chapter picked by hand starts at its first verse
                           setCurrentBook(b);
                           setCurrentChapter(i + 1);

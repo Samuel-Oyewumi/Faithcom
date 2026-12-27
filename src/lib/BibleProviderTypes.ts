@@ -13,6 +13,8 @@ export interface BibleBook {
 export interface BibleVerse {
   number: number;
   text: string;
+  /** A label such as "A Psalm of David.", shown but never read aloud. */
+  title?: string;
 }
 
 export interface BibleProvider {

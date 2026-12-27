@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { asVoiceStyle, directText } from './voiceStyle';
+import { asDelivery, asVoiceStyle, buildUpDelivery, directText } from './voiceStyle';
 
 const TONE = '[calm, slow and reverent, like a quiet prayer]';
 const VERSES = [
@@ -26,7 +26,7 @@ test('at most two breaks per sentence, at the strongest points', () => {
 
 test('the spoken words never change in any style', () => {
   for (const v of VERSES) {
-    for (const style of ['meditative', 'natural', 'bold'] as const) {
+    for (const style of ['meditative', 'natural', 'bold', 'intense'] as const) {
       assert.equal(directText(v, style).replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim(), v);
     }
   }
@@ -34,6 +34,17 @@ test('the spoken words never change in any style', () => {
 
 test('numbers and references are not split', () => {
   assert.ok(!directText('Read John 3:16 to 1,000 people today.', 'meditative').includes('[break]'));
+});
+
+test('building up starts steady and always ends intense', () => {
+  const run = (total: number) => Array.from({ length: total }, (_, i) => buildUpDelivery(i, total)).join(' ');
+  assert.equal(run(1), 'intense');
+  assert.equal(run(2), 'natural intense');
+  assert.equal(run(3), 'natural bold intense');
+  assert.equal(run(7), 'natural natural bold bold bold intense intense');
+  assert.deepEqual([0, 1, 2, 4, 50].map((n) => buildUpDelivery(n, null)), ['natural', 'natural', 'bold', 'intense', 'intense']);
+  assert.equal(asDelivery('intense'), 'intense');
+  assert.equal(asVoiceStyle('intense'), 'meditative'); // not a style to pick by itself
 });
 
 test('unknown styles fall back to meditative', () => {

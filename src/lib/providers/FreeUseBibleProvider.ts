@@ -1,6 +1,6 @@
 import { FreeUseBibleApi } from 'free-use-bible-api';
 import { BibleProvider, BibleVersion, BibleBook, BibleVerse } from '../BibleProviderTypes';
-import { verseText } from '../verseText';
+import { splitTitle } from '../verseText';
 
 const api = new FreeUseBibleApi();
 
@@ -37,10 +37,9 @@ export class FreeUseBibleProvider implements BibleProvider {
       if (res && res.chapter && res.chapter.content) {
         for (const content of res.chapter.content) {
           if (content.type === 'verse') {
-            verses.push({
-              number: content.number,
-              text: verseText(content.content)
-            });
+            const verse = splitTitle(bookId, content.content);
+            // The World English Bible moves a few verses into footnotes, leaving nothing to read
+            if (verse.text) verses.push({ number: content.number, ...verse });
           }
         }
       }
@@ -54,7 +53,7 @@ export class FreeUseBibleProvider implements BibleProvider {
   async searchVerses(versionId: string, query: string): Promise<BibleVerse[]> {
     try {
       if (!this.completeTranslationCache[versionId]) {
-        this.completeTranslationCache[versionId] = await api.getSimpleCompleteTranslation(versionId);
+        this.completeTranslationCache[versionId] = await api.getCompleteTranslation(versionId);
       }
       
       const completeData = this.completeTranslationCache[versionId];
@@ -62,12 +61,14 @@ export class FreeUseBibleProvider implements BibleProvider {
       const lowerQuery = query.toLowerCase();
       
       for (const book of completeData.books) {
-        for (const chapter of book.chapters) {
+        for (const { chapter } of book.chapters) {
           for (const content of chapter.content) {
-             if (content.type === 'verse' && content.text.toLowerCase().includes(lowerQuery)) {
+             if (content.type !== 'verse') continue;
+             const { text } = splitTitle(book.id, content.content);
+             if (text.replace(/\s+/g, ' ').toLowerCase().includes(lowerQuery)) {
                results.push({
                  number: content.number,
-                 text: `${book.name} ${chapter.number}:${content.number} - ${content.text}`
+                 text: `${book.name} ${chapter.number}:${content.number} - ${text}`
                });
                if (results.length > 50) return results; // Limit to 50 results
              }

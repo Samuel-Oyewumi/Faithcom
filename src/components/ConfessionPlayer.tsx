@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AudioLines, ChevronDown, CloudRain, Download, Heart, Loader2, LucideIcon, Minus, Moon, Pause, Pencil, Play, Plus, Repeat, SkipBack, SkipForward, Trash2 } from 'lucide-react';
 import { AMBIENCE_BEDS, MUSIC_BEDS } from '../lib/audioMix';
+import { useOwnSounds } from '../lib/ownSounds';
 import { Confession, confessionName, isOwnConfession } from '../lib/confessionsStore';
 import { ConfessionPlayerState, MAX_REPEATS } from '../lib/useConfessionPlayer';
 import { VOICE_STYLES } from '../lib/voiceStyle';
@@ -90,10 +91,11 @@ export function ConfessionPlayer({ player, confession, favourite, onFavourite, o
               : done > 0 || player.progress > 0 ? `Paused at ${position}`
                 : '';
 
-  const bed = AMBIENCE_BEDS.find((b) => b.id === mix.ambience && b.id !== 'none') ?? MUSIC_BEDS.find((b) => b.id === mix.music && b.id !== 'none');
+  const own = useOwnSounds();
+  const bed = [mix.ambience, mix.music].filter((id) => id !== 'none').map((id) => [...AMBIENCE_BEDS, ...MUSIC_BEDS, ...own].find((b) => b.id === id)).find(Boolean);
   const tools: { id: Tool; icon: LucideIcon; label: string; value: string }[] = [
     { id: 'repeat', icon: Repeat, label: 'Repeat', value: untilStopped ? 'Until I stop' : repeatCount === 1 ? 'Once' : `${repeatCount} times` },
-    { id: 'voice', icon: AudioLines, label: 'Voice', value: VOICE_STYLES.find((s) => s.id === player.style)!.label },
+    { id: 'voice', icon: AudioLines, label: 'Voice', value: player.buildUp ? 'Build up' : VOICE_STYLES.find((s) => s.id === player.style)!.label },
     { id: 'sounds', icon: CloudRain, label: 'Sounds', value: bed ? bed.label : 'Off' },
     { id: 'sleep', icon: Moon, label: 'Sleep', value: sleepSeconds === null ? 'Off' : `${Math.ceil(sleepSeconds / 60)} min` },
   ];
@@ -211,6 +213,13 @@ export function ConfessionPlayer({ player, confession, favourite, onFavourite, o
                 </span>
                 <input type="checkbox" role="switch" checked={myTurn} onChange={(e) => player.setMyTurn(e.target.checked)} className={`switch ${focusRing}`} />
               </label>
+              <label className="flex items-center justify-between gap-4 min-h-11 cursor-pointer">
+                <span>
+                  <span className={`block text-sm font-medium ${strong}`}>Build up</span>
+                  <span className={`block text-sm ${muted}`}>Start steady and grow more intense</span>
+                </span>
+                <input type="checkbox" role="switch" checked={player.buildUp} onChange={(e) => player.setBuildUp(e.target.checked)} className={`switch ${focusRing}`} />
+              </label>
               {!myTurn && (
                 <label className="flex items-center gap-4">
                   <span className={`text-sm ${muted}`}>Pause between</span>
@@ -220,7 +229,7 @@ export function ConfessionPlayer({ player, confession, favourite, onFavourite, o
               )}
             </div>
           )}
-          {tool === 'voice' && <VoiceControls style={player.style} onStyleChange={player.setStyle} speed={player.speed} onSpeedChange={player.setSpeed} accent="amber" />}
+          {tool === 'voice' && <VoiceControls style={player.buildUp ? null : player.style} onStyleChange={player.setStyle} speed={player.speed} onSpeedChange={player.setSpeed} volume={mix.voiceVolume} onVolumeChange={(voiceVolume) => player.setMix({ ...mix, voiceVolume })} accent="amber" />}
           {tool === 'sounds' && <MixPanel settings={mix} onChange={player.setMix} accent="amber" />}
           {tool === 'sleep' && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Stop after">

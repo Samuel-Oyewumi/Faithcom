@@ -5,7 +5,7 @@ import multer from 'multer';
 import axios from 'axios';
 import FormData from 'form-data';
 import { createServer as createViteServer } from 'vite';
-import { asVoiceStyle, directText } from './src/lib/voiceStyle';
+import { asDelivery, directText } from './src/lib/voiceStyle';
 
 dotenv.config();
 
@@ -190,7 +190,7 @@ app.post('/api/voice/generate-fish', async (req, res) => {
     if (!voiceId || !text || !contentId) {
       return res.status(400).json({ error: 'Missing voiceId, text, or contentId' });
     }
-    const directedText = directText(String(text), asVoiceStyle(req.body.style));
+    const directedText = directText(String(text), asDelivery(req.body.style));
 
     const apiKey = getFishApiKey();
     if (!apiKey) {

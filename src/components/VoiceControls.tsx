@@ -1,18 +1,22 @@
 import { VOICE_STYLES, VoiceStyle } from '../lib/voiceStyle';
 
 interface VoiceControlsProps {
-  style: VoiceStyle;
+  /** null when no single style is in use (a confession that builds up). */
+  style: VoiceStyle | null;
   onStyleChange: (style: VoiceStyle) => void;
   speed: number;
   onSpeedChange: (speed: number) => void;
+  /** 0..2, where 1 is normal. Only the voice; the background has its own sliders. */
+  volume: number;
+  onVolumeChange: (volume: number) => void;
   /** Seconds of quiet between verses; leave out where it does not apply. */
   pause?: number;
   onPauseChange?: (seconds: number) => void;
   accent?: 'gold' | 'amber';
 }
 
-/** Reading style, speed and pause between verses. */
-export function VoiceControls({ style, onStyleChange, speed, onSpeedChange, pause, onPauseChange, accent = 'gold' }: VoiceControlsProps) {
+/** Reading style, voice volume, speed and pause between verses. */
+export function VoiceControls({ style, onStyleChange, speed, onSpeedChange, volume, onVolumeChange, pause, onPauseChange, accent = 'gold' }: VoiceControlsProps) {
   const active = accent === 'gold' ? 'bg-brand-gold text-black' : 'bg-brand-amber text-black';
   const range = accent === 'gold' ? 'accent-brand-gold' : 'accent-brand-amber';
   const label = 'text-xs text-brand-text-muted w-20 flex-shrink-0';
@@ -31,6 +35,20 @@ export function VoiceControls({ style, onStyleChange, speed, onSpeedChange, paus
           </button>
         ))}
       </div>
+      <label className="flex items-center gap-3">
+        <span className={label}>Voice volume</span>
+        <input
+          type="range"
+          min={0}
+          max={200}
+          step={5}
+          value={Math.round(volume * 100)}
+          onChange={(e) => onVolumeChange(Number(e.target.value) / 100)}
+          aria-label="Voice volume"
+          className={`flex-1 min-w-0 ${range}`}
+        />
+        <span className="text-xs text-brand-text-muted w-10 text-right tabular-nums">{Math.round(volume * 100)}%</span>
+      </label>
       <label className="flex items-center gap-3">
         <span className={label}>Speed</span>
         <input

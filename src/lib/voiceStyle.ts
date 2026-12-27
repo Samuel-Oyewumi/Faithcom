@@ -12,6 +12,18 @@ export type VoiceStyle = (typeof VOICE_STYLES)[number]['id'];
 export const asVoiceStyle = (value: unknown): VoiceStyle =>
   VOICE_STYLES.find((s) => s.id === value)?.id ?? 'meditative';
 
+// A confession that builds up moves through these, ending on one that is not offered by itself
+const BUILD_UP = ['natural', 'bold', 'intense'] as const;
+export type Delivery = VoiceStyle | 'intense';
+export const asDelivery = (value: unknown): Delivery => (value === 'intense' ? value : asVoiceStyle(value));
+
+/** How to say the next repeat after `done` of them; `total` is null when repeating until stopped. */
+export function buildUpDelivery(done: number, total: number | null): Delivery {
+  const last = BUILD_UP.length - 1;
+  if (total === null) return BUILD_UP[Math.min(last, Math.floor(done / 2))];
+  return BUILD_UP[total <= 1 ? last : Math.min(last, Math.round((done * last) / (total - 1)))];
+}
+
 const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const MAX_BREAKS = 2; // Fish recommends at most three cues per sentence: the tone plus two breaks
 
@@ -38,12 +50,15 @@ function addBreaks(sentence: string): string {
 }
 
 /** Text to send to Fish Audio for the chosen delivery. The spoken words never change. */
-export function directText(text: string, style: VoiceStyle): string {
+export function directText(text: string, style: Delivery): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (style === 'natural' || !clean) return clean;
   const sentences = clean.split(/(?<=[.!?]["'\u201d\u2019]*)\s+/);
   if (style === 'bold') {
     return sentences.map((s) => `[confident, declaring with conviction] ${s}`).join(' [break] ');
+  }
+  if (style === 'intense') {
+    return sentences.map((s) => `[deep, intense, declaring with full authority and power] ${s}`).join(' [break] ');
   }
   return sentences.map((s) => `[calm, slow and reverent, like a quiet prayer] ${addBreaks(s)}`).join(' [long-break] ');
 }
