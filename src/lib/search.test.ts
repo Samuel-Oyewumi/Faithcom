@@ -24,6 +24,7 @@ test('the exact words come first', () => {
 
 test('other forms of a word are found', () => {
   assert.deepEqual(find('God loves the world'), ['JHN 3:16']);
+  assert.deepEqual(find('God loveth the world'), ['JHN 3:16']);
 });
 
 test('the nearest verses are offered when none has every word', () => {

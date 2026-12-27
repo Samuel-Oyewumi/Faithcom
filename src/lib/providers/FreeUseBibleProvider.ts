@@ -1,18 +1,19 @@
 import { FreeUseBibleApi } from 'free-use-bible-api';
 import { BibleProvider, BibleVersion, BibleBook, BibleVerse } from '../BibleProviderTypes';
-import { splitTitle } from '../verseText';
+import { splitTitle, verseText } from '../verseText';
+import { BIBLE_VERSIONS } from '../bibleVersion';
 import { searchBible, SearchResult, SearchVerse, stemsOf } from '../search';
 
 const api = new FreeUseBibleApi();
+
+// So that a place reads "Psalm 23" in every Bible
+const bookName = (name: string) => (name === 'Psalms' ? 'Psalm' : name);
 
 export class FreeUseBibleProvider implements BibleProvider {
   private searchIndex: Record<string, SearchVerse[]> = {};
 
   async getVersions(): Promise<BibleVersion[]> {
-    return [
-      { id: 'BSB', abbreviation: 'BSB', name: 'Berean Standard Bible' },
-      { id: 'ENGWEBP', abbreviation: 'WEB', name: 'World English Bible' }
-    ];
+    return BIBLE_VERSIONS;
   }
 
   async getBooks(versionId: string): Promise<BibleBook[]> {
@@ -21,7 +22,7 @@ export class FreeUseBibleProvider implements BibleProvider {
       
       return res.books.map((b: any) => ({
         id: b.id,
-        name: b.name,
+        name: bookName(b.name),
         chapterCount: b.numberOfChapters
       }));
     } catch (err) {
@@ -36,9 +37,16 @@ export class FreeUseBibleProvider implements BibleProvider {
       
       const verses: BibleVerse[] = [];
       if (res && res.chapter && res.chapter.content) {
+        let title = ''; // some Bibles give a psalm's title by itself, before verse 1
         for (const content of res.chapter.content) {
+          if (content.type === 'hebrew_subtitle') {
+            const words = verseText(content.content);
+            if (!/^Psalms \d/.test(words)) title = words; // not "Psalms 1–41", the name of a whole part
+          }
           if (content.type === 'verse') {
             const verse = splitTitle(bookId, content.content);
+            verse.title ||= title;
+            title = '';
             // The World English Bible moves a few verses into footnotes, leaving nothing to read
             if (verse.text) verses.push({ number: content.number, ...verse });
           }
@@ -69,7 +77,7 @@ export class FreeUseBibleProvider implements BibleProvider {
         for (const content of chapter.content) {
           if (content.type !== 'verse') continue;
           const { text } = splitTitle(book.id, content.content);
-          if (text) index.push({ bookId: book.id, book: book.name, chapter: chapter.number, verse: content.number, text, stems: stemsOf(text) });
+          if (text) index.push({ bookId: book.id, book: bookName(book.name), chapter: chapter.number, verse: content.number, text, stems: stemsOf(text) });
         }
       }
     }

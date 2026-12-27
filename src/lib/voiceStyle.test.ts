@@ -32,6 +32,10 @@ test('the spoken words never change in any style', () => {
   }
 });
 
+test('words in square brackets are still spoken', () => {
+  assert.equal(directText('hath not the Father: [but] he that acknowledgeth', 'natural'), 'hath not the Father: but he that acknowledgeth');
+});
+
 test('numbers and references are not split', () => {
   assert.ok(!directText('Read John 3:16 to 1,000 people today.', 'meditative').includes('[break]'));
 });

@@ -51,7 +51,8 @@ function addBreaks(sentence: string): string {
 
 /** Text to send to Fish Audio for the chosen delivery. The spoken words never change. */
 export function directText(text: string, style: Delivery): string {
-  const clean = text.replace(/\s+/g, ' ').trim();
+  // Brackets in the text itself would be taken as directions and their words left unsaid
+  const clean = text.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
   if (style === 'natural' || !clean) return clean;
   const sentences = clean.split(/(?<=[.!?]["'\u201d\u2019]*)\s+/);
   if (style === 'bold') {

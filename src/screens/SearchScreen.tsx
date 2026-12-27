@@ -4,6 +4,7 @@ import { ScreenType } from '../types';
 import { bibleProvider } from '../lib/bibleProvider';
 import { readingHandoff, verseLabel } from '../lib/dailyVerse';
 import type { SearchResult } from '../lib/search';
+import { getBibleVersion } from '../lib/bibleVersion';
 import { addSearch, getSearchHistory, removeSearch } from '../lib/searchHistory';
 
 interface SearchScreenProps {
@@ -25,7 +26,7 @@ export function SearchScreen({ onNavigate }: SearchScreenProps) {
     setError('');
 
     try {
-      setResults(await bibleProvider.searchVerses('BSB', words));
+      setResults(await bibleProvider.searchVerses(getBibleVersion().id, words));
       setSearched(words.trim());
       setHistory(addSearch(words));
     } catch (err) {

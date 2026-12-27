@@ -16,7 +16,8 @@ export function splitTitle(bookId: string, parts: unknown[]): { title: string; t
 /**
  * Join the pieces of a verse into plain text. The API splits a verse wherever there is a
  * footnote, a line of poetry or the words of Jesus, and its ready-joined "simple" format
- * leaves out the spaces ("Ido not give"), which the voice then reads wrongly.
+ * leaves out the spaces ("Ido not give"), which the voice then reads wrongly. The King James
+ * text also carries paragraph marks and joined letters ("Cæsar").
  */
 export function verseText(parts: unknown[]): string {
   let out = '';
@@ -25,7 +26,7 @@ export function verseText(parts: unknown[]): string {
       out += '\n';
       continue;
     }
-    const text = (typeof part === 'string' ? part : part.text)?.trim(); // footnotes and headings have none
+    const text = (typeof part === 'string' ? part : part.text)?.replace(/¶/g, '').replace(/æ/g, 'ae').replace(/Æ/g, 'Ae').trim(); // footnotes and headings have none
     if (!text) continue;
     const newLine = typeof part !== 'string' && part.poem;
     const joined = /^[,.;:!?’”)\]—]/.test(text) || /[“‘(\[—]$/.test(out);

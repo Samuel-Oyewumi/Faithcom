@@ -19,15 +19,15 @@ const SMALL_WORDS = new Set(
   ('a an the and or but of in on to for from by with at as is are am was were be been being it its this that these those ' +
     'i me my mine we us our ours you your yours he him his she her hers they them their theirs who whom which what ' +
     'will shall would should can could may might must do does did has have had not no so if then there ' +
-    'thee thou thy thine ye unto hath doth art').split(' '),
+    'thee thou thy thine ye unto hath doth art shalt wilt hast').split(' '),
 );
 
 const wordsOf = (text: string) =>
   text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'\u2018\u2019]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
 
-/** loves, loved and loving all count as love. */
+/** loves, loved, loving and loveth all count as love. */
 const stem = (word: string) =>
-  word.length <= 4 || word.endsWith('ss') ? word.replace(/e$/, '') : word.replace(/(ing|ed|es|s)$/, '').replace(/e$/, '');
+  word.length <= 4 || word.endsWith('ss') ? word.replace(/e$/, '') : word.replace(/(ing|ed|eth|es|s)$/, '').replace(/e$/, '');
 
 export const stemsOf = (text: string) => wordsOf(text).map(stem);
 

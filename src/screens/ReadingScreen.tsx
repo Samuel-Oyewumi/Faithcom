@@ -11,6 +11,7 @@ import { asVoiceStyle, VoiceStyle } from '../lib/voiceStyle';
 import { addActivity } from '../lib/activity';
 import { readingHandoff } from '../lib/dailyVerse';
 import { neighbourChapter } from '../lib/chapters';
+import { getBibleVersion, saveBibleVersion } from '../lib/bibleVersion';
 
 // Verses are synthesized one at a time: playback starts as soon as the first verse is
 // ready (~2s) while the next few are prepared in the background. Fish Audio allows
@@ -167,8 +168,8 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       try {
         const v = await bibleProvider.getVersions();
         setVersions(v);
-        // Default to BSB
-        const defaultVersion = v.find(ver => ver.id === 'BSB') || v[0];
+        const chosen = getBibleVersion().id;
+        const defaultVersion = v.find(ver => ver.id === chosen) || v[0];
         if (defaultVersion) {
           setCurrentVersion(defaultVersion);
         }
@@ -592,7 +593,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
             onClick={() => setShowVersionPicker(true)}
             className="flex items-center gap-1 text-brand-gold text-[11px] font-medium px-3 py-1 rounded-full hover:bg-slate-200 dark:bg-slate-800 transition-colors whitespace-nowrap"
           >
-            {currentVersion ? currentVersion.abbreviation : 'KJV'} <ChevronDown className="w-3 h-3" />
+            {currentVersion ? currentVersion.abbreviation : getBibleVersion().abbreviation} <ChevronDown className="w-3 h-3" />
           </button>
           <div className="w-[1px] h-3 bg-slate-200 dark:bg-slate-800 mx-0.5"></div>
           <button 
@@ -876,6 +877,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                   key={v.id}
                   onClick={() => {
                     setCurrentVersion(v);
+                    saveBibleVersion(v.id);
                     setShowVersionPicker(false);
                   }}
                   className={`w-full text-left p-4 rounded-xl flex items-center justify-between transition-colors ${currentVersion?.id === v.id ? 'bg-brand-gold/10 text-brand-gold border border-brand-gold/30' : 'bg-slate-100 dark:bg-slate-800/50 text-brand-light-text dark:text-white border border-transparent hover:border-brand-gold/30'}`}

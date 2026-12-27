@@ -1,4 +1,5 @@
 import type { BibleProvider } from './BibleProviderTypes';
+import { getBibleVersion } from './bibleVersion';
 
 export interface VerseRef {
   bookId: string;
@@ -43,17 +44,18 @@ const CACHE_KEY = 'faithcom-daily-verse';
 /** The words of a verse. Kept on the device so Home fetches them once a day. */
 export async function getVerseText(ref: VerseRef, bible: BibleProvider): Promise<string> {
   const label = verseLabel(ref);
+  const version = getBibleVersion().id;
   try {
     const saved = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null');
-    if (saved?.label === label) return saved.text;
+    if (saved?.label === label && saved.version === version) return saved.text;
   } catch (e) {
     // damaged data: fetch it again
   }
-  const verses = await bible.getChapter('BSB', ref.bookId, ref.chapter);
+  const verses = await bible.getChapter(version, ref.bookId, ref.chapter);
   let text = verses.find((v) => v.number === ref.verse)?.text;
   if (!text) throw new Error(`${label} not found`);
   if (!text.includes('“')) text = text.replace('”', ''); // the speech began in an earlier verse
-  localStorage.setItem(CACHE_KEY, JSON.stringify({ label, text }));
+  localStorage.setItem(CACHE_KEY, JSON.stringify({ label, version, text }));
   return text;
 }
 

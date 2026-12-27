@@ -12,6 +12,11 @@ test('scripture that is only marked like a title is still read', () => {
   assert.deepEqual(splitTitle('ZEC', parts), { title: '', text: 'This is the burden of the word of the LORD. Thus declares the LORD' });
 });
 
+test('King James paragraph marks and joined letters are tidied', () => {
+  assert.equal(verseText(['¶ And John also was baptizing in Ænon']), 'And John also was baptizing in Aenon');
+  assert.equal(verseText(['Render therefore unto Cæsar']), 'Render therefore unto Caesar');
+});
+
 test('keeps a space where the words of Jesus are split', () => {
   assert.equal(verseText([{ text: 'My peace I give to you. I', wordsOfJesus: true }, 'do not give to you']), 'My peace I give to you. I do not give to you');
 });
