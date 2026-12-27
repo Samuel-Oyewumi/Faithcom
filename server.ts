@@ -190,7 +190,7 @@ app.post('/api/voice/generate-fish', async (req, res) => {
     if (!voiceId || !text || !contentId) {
       return res.status(400).json({ error: 'Missing voiceId, text, or contentId' });
     }
-    const directedText = directText(String(text), asDelivery(req.body.style));
+    const directedText = directText(String(text), asDelivery(req.body.style), req.body.stress);
 
     const apiKey = getFishApiKey();
     if (!apiKey) {

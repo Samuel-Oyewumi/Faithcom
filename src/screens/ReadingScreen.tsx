@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronLeft, ChevronDown, Bookmark, Play, Pause, SkipBack, SkipForward, Volume2, Music, PenTool, Repeat, Repeat1, BookOpen, Headphones, Loader2, X, Moon, MoreHorizontal } from 'lucide-react';
+import { Fragment, useState, useEffect, useRef, useMemo } from 'react';
+import { ChevronLeft, ChevronDown, Bookmark, Play, Pause, SkipBack, SkipForward, Music, PenTool, Repeat, Repeat1, BookOpen, MonitorPlay, Highlighter, Loader2, X, Moon, MoreHorizontal } from 'lucide-react';
 import { ScreenType } from '../types';
 import { bibleProvider } from '../lib/bibleProvider';
 import { BibleVersion, BibleBook, BibleVerse } from '../lib/BibleProviderTypes';
@@ -7,6 +7,10 @@ import { unlockAudioElement, isUnlockClip } from '../lib/audioUnlock';
 import { backgroundPlayer, buildMixMp3, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from '../lib/audioMix';
 import { MixPanel } from '../components/MixPanel';
 import { VoiceControls } from '../components/VoiceControls';
+import { WatchView } from '../components/WatchView';
+import { BookPicker } from '../components/BookPicker';
+import { sceneFor } from '../lib/scenes';
+import { loadStress, MAX_STRESSED, saveStress, toggleWord } from '../lib/stress';
 import { asVoiceStyle, VoiceStyle } from '../lib/voiceStyle';
 import { addActivity } from '../lib/activity';
 import { readingHandoff } from '../lib/dailyVerse';
@@ -39,6 +43,8 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   const [currentTime, setCurrentTime] = useState(0);
   const [isLooping, setIsLooping] = useState(false); // the whole chapter
   const [repeatVerse, setRepeatVerse] = useState<number | null>(null); // index of the one verse to keep reading
+  const [stressMap, setStressMap] = useState(loadStress); // words to lean on, by verse
+  const [stressing, setStressing] = useState<number | null>(null); // index of the verse whose words are being chosen
   const playNextChapterRef = useRef(false); // moved to another chapter while reading: carry on there
   const [isReadingMode, setIsReadingMode] = useState(true);
   const [isGeneratingTTS, setIsGeneratingTTS] = useState(false);
@@ -226,6 +232,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       setError('');
       setSyncWarning(null);
       setRepeatVerse(null);
+      setStressing(null);
       try {
         const rawVerses = await bibleProvider.getChapter(currentVersion!.id, currentBook!.id, currentChapter);
         if (stale) return;
@@ -291,6 +298,8 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     };
   };
 
+  const verseKey = (verse: Segment) => `${chapterKey}_v${verse.number}`;
+
   // Fetch a verse's audio once; plays and prefetches share the same request.
   const fetchVerseAudio = (index: number): Promise<string> => {
     const cache = verseAudioRef.current;
@@ -301,7 +310,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       request = fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ voiceId, text: verse.text, contentId: `${chapterKey}_v${verse.number}`, style: voiceStyleRef.current }),
+        body: JSON.stringify({ voiceId, text: verse.text, contentId: `${chapterKey}_v${verse.number}`, style: voiceStyleRef.current, stress: stressMap[verseKey(verse)] }),
       }).then(async (res) => {
         if (!res.ok) throw new Error('Failed to generate TTS');
         const data = await res.json();
@@ -349,6 +358,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     if (!audio || index < 0 || index >= verses.length) return;
     const token = ++playTokenRef.current;
     gapNextRef.current = null;
+    setStressing(null);
     setCurrentIndex(index);
     setCurrentTime(timeline[index]?.startTime ?? 0);
     setIsPlaying(true);
@@ -453,6 +463,49 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   const readVerse = (index: number) => {
     if (index !== repeatVerse) setRepeatVerse(null);
     startFrom(index);
+  };
+
+  const openStressing = (index: number) => {
+    pausePlayback();
+    setStressing(stressing === index ? null : index);
+  };
+
+  // The verse needs a new recording once its stressed words change
+  const stressWord = (index: number, word: number) => {
+    const key = verseKey(verses[index]);
+    const words = toggleWord(stressMap[key] ?? [], word);
+    const { [key]: _, ...others } = stressMap;
+    const map = words.length ? { ...others, [key]: words } : others;
+    setStressMap(map);
+    saveStress(map);
+    verseAudioRef.current.delete(index);
+    if (srcIndexRef.current === index) srcIndexRef.current = -1;
+    setDurations((prev) => prev.map((d, i) => (i === index ? null : d)));
+  };
+
+  const verseWords = (segment: Segment, index: number) => {
+    const stressed = stressMap[verseKey(segment)] ?? [];
+    const choosing = stressing === index;
+    if (!choosing && stressed.length === 0) return segment.text;
+    return segment.text.trim().split(/\s+/).map((word, w) => {
+      const on = stressed.includes(w);
+      const look = on ? 'font-bold underline decoration-2 underline-offset-4' : '';
+      return (
+        <Fragment key={w}>
+          {w > 0 && ' '}
+          {choosing ? (
+            <button
+              type="button"
+              aria-pressed={on}
+              onClick={(e) => { e.stopPropagation(); stressWord(index, w); }}
+              className={`py-1 -my-1 rounded ${on ? look : 'underline decoration-dotted decoration-1 underline-offset-4'}`}
+            >
+              {word}
+            </button>
+          ) : on ? <strong className={look}>{word}</strong> : word}
+        </Fragment>
+      );
+    });
   };
 
   // Like a music player: off, then this verse, then the whole chapter, then off again
@@ -569,7 +622,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   return (
     <div className="min-h-screen bg-brand-light-bg dark:bg-brand-bg flex flex-col pb-6 relative">
       {/* Header */}
-      <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-6 pt-4 pb-1 [&>:first-child]:justify-self-start">
+      <header inert={!isReadingMode} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-6 pt-4 pb-1 [&>:first-child]:justify-self-start">
         <button onClick={() => onNavigate('home')} className="text-brand-gold p-1 -ml-1">
           <ChevronLeft className="w-6 h-6" />
         </button>
@@ -596,11 +649,11 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         </div>
       </header>
 
-      <main className="flex-1 px-6 flex flex-col items-center min-h-0">
-        {/* Read or listen, and which Bible */}
+      <main inert={!isReadingMode} className="flex-1 px-6 flex flex-col items-center min-h-0">
+        {/* Read or watch, and which Bible */}
         <div className="w-full max-w-md flex items-center justify-between mb-3 shrink-0">
-          <div role="group" aria-label="Read or listen" className="flex -ml-3">
-            {([['Read', BookOpen, true], ['Listen', Headphones, false]] as const).map(([label, Icon, reading]) => (
+          <div role="group" aria-label="Read or watch" className="flex -ml-3">
+            {([['Read', BookOpen, true], ['Watch', MonitorPlay, false]] as const).map(([label, Icon, reading]) => (
               <button
                 key={label}
                 aria-pressed={isReadingMode === reading}
@@ -622,7 +675,6 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         </div>
 
         {/* Text Body */}
-        {isReadingMode ? (
           <div 
             ref={containerRef}
             className="w-full max-w-md bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 p-6 rounded-3xl mb-8 flex-1 overflow-y-auto scrollbar-hide relative min-h-0"
@@ -661,7 +713,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                       className={`cursor-pointer transition-all duration-500 ease-in-out ${isActive ? 'text-brand-gold scale-105 origin-left' : opacityClass}`}
                     >
                       <sup className={`text-xs mr-2 ${isActive ? 'text-brand-gold' : 'text-brand-text-muted'}`}>{segment.number}</sup>
-                      {segment.text}
+                      {verseWords(segment, index)}
                       {isActive && (
                         <button
                           type="button"
@@ -673,6 +725,23 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                           <span className={`w-8 h-8 inline-flex items-center justify-center rounded-full ${repeatOn ? 'bg-brand-gold text-black' : ''}`}><RepeatIcon className="w-5 h-5" /></span>
                         </button>
                       )}
+                      {isActive && (
+                        <button
+                          type="button"
+                          aria-label="Stress words"
+                          aria-pressed={stressing === index}
+                          title="Stress words"
+                          onClick={(e) => { e.stopPropagation(); openStressing(index); }}
+                          className="w-11 h-11 -my-3 align-middle inline-flex items-center justify-center rounded-full text-slate-600 dark:text-brand-text-muted"
+                        >
+                          <span className={`w-8 h-8 inline-flex items-center justify-center rounded-full ${stressing === index ? 'bg-brand-gold text-black' : ''}`}><Highlighter className="w-5 h-5" /></span>
+                        </button>
+                      )}
+                      {stressing === index && (
+                        <span className="block mt-2 font-sans text-sm leading-snug text-slate-600 dark:text-slate-300">
+                          Tap up to {MAX_STRESSED} words to stress, then press play.
+                        </span>
+                      )}
                     </p>
                   );
                 })}
@@ -681,17 +750,6 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
             {/* Gradient mask for scrolling */}
             <div className="sticky bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-brand-light-surface dark:from-brand-surface to-transparent pointer-events-none"></div>
           </div>
-        ) : (
-          <div className="w-full max-w-md flex-1 flex flex-col items-center justify-center mb-8">
-             <div className="w-48 h-48 rounded-full border border-brand-gold/20 flex items-center justify-center mb-8 relative">
-               <div className="absolute inset-0 rounded-full border border-brand-gold/10 scale-110 animate-pulse"></div>
-               <Volume2 className="w-16 h-16 text-brand-gold opacity-50" />
-             </div>
-             <p className="text-brand-text-muted text-center max-w-xs">
-               Just listen — no text, just the reading.
-             </p>
-          </div>
-        )}
 
         {/* Player Bottom Bar */}
         <div className="w-full max-w-md bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 rounded-3xl p-5 mb-4 shadow-xl shrink-0 mt-auto">
@@ -860,6 +918,21 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         </div>
       </main>
 
+      {!isReadingMode && (
+        <WatchView
+          scene={sceneFor(mixSettings.ambience)}
+          place={`${currentBook?.name ?? 'Psalm'} ${currentChapter}${verses[currentIndex] ? `:${verses[currentIndex].number}` : ''}`}
+          text={isLoading ? '' : verses[currentIndex]?.text ?? error}
+          isPlaying={isPlaying}
+          isPreparing={isGeneratingTTS}
+          onToggle={handlePlayToggle}
+          onPrevious={currentIndex > 0 ? () => readVerse(currentIndex - 1) : undefined}
+          onNext={currentIndex + 1 < verses.length ? () => readVerse(currentIndex + 1) : undefined}
+          onClose={() => setIsReadingMode(true)}
+          sounds={<MixPanel settings={mixSettings} onChange={setMixSettings} onDownload={handleDownloadMix} downloadStatus={downloadStatus} />}
+        />
+      )}
+
       {/* Version Picker Modal */}
       {showVersionPicker && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-4">
@@ -918,42 +991,19 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
 
       {/* Book Picker Modal */}
       {showBookPicker && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-4">
-          <div className="bg-brand-light-surface dark:bg-brand-surface w-full max-w-md rounded-3xl p-6 max-h-[80vh] flex flex-col">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="text-brand-light-text dark:text-white font-serif text-lg">Select Book</h3>
-              <button onClick={() => setShowBookPicker(false)} className="text-brand-text-muted hover:text-brand-light-text dark:hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto space-y-2 pr-2 scrollbar-hide">
-              {books.map(b => (
-                <div key={b.id} className="mb-4">
-                  <div className="text-brand-light-text dark:text-white font-medium px-2 py-1 mb-2 border-b border-slate-200 dark:border-slate-800">
-                    {b.name}
-                  </div>
-                  <div className="grid grid-cols-5 gap-2">
-                    {Array.from({ length: b.chapterCount }).map((_, i) => (
-                      <button
-                        key={i}
-                        onClick={() => {
-                          playNextChapterRef.current = false;
-                          openAtRef.current = null; // a chapter picked by hand starts at its first verse
-                          setCurrentBook(b);
-                          setCurrentChapter(i + 1);
-                          setShowBookPicker(false);
-                        }}
-                        className={`aspect-square rounded-lg flex items-center justify-center text-sm font-medium transition-colors ${currentBook?.id === b.id && currentChapter === i + 1 ? 'bg-brand-gold text-brand-bg' : 'bg-slate-100 dark:bg-slate-800/50 text-brand-light-text dark:text-white hover:bg-slate-200 dark:hover:bg-slate-700'}`}
-                      >
-                        {i + 1}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <BookPicker
+          books={books}
+          bookId={currentBook?.id}
+          chapter={currentChapter}
+          onPick={(book, chapter) => {
+            playNextChapterRef.current = false;
+            openAtRef.current = null; // a chapter picked by hand starts at its first verse
+            setCurrentBook(book);
+            setCurrentChapter(chapter);
+            setShowBookPicker(false);
+          }}
+          onClose={() => setShowBookPicker(false)}
+        />
       )}
     </div>
   );

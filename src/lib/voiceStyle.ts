@@ -49,10 +49,14 @@ function addBreaks(sentence: string): string {
   return out;
 }
 
-/** Text to send to Fish Audio for the chosen delivery. The spoken words never change. */
-export function directText(text: string, style: Delivery): string {
+/**
+ * Text to send to Fish Audio for the chosen delivery. The spoken words never change.
+ * `stress` holds the numbers of the words to lean on, counted from 0.
+ */
+export function directText(text: string, style: Delivery, stress?: unknown): string {
   // Brackets in the text itself would be taken as directions and their words left unsaid
-  const clean = text.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
+  const plain = text.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
+  const clean = Array.isArray(stress) && plain ? plain.split(' ').map((w, i) => (stress.includes(i) ? `[emphasis] ${w}` : w)).join(' ') : plain;
   if (style === 'natural' || !clean) return clean;
   const sentences = clean.split(/(?<=[.!?]["'\u201d\u2019]*)\s+/);
   // Short cues from Fish's own list and no added breaks: with a described scene ("declaring with

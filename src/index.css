@@ -75,3 +75,9 @@ body {
 }
 .switch:checked { background: var(--color-brand-amber); }
 .switch:checked::before { transform: translateX(1.25rem); }
+
+/* Each verse in the Watch view comes up like a slide being projected */
+@media (prefers-reduced-motion: no-preference) {
+  .watch-verse { animation: watch-verse 1100ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  @keyframes watch-verse { from { opacity: 0; filter: blur(8px); transform: translateY(10px); } }
+}
