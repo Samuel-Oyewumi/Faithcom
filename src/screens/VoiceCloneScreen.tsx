@@ -17,6 +17,10 @@ const PASSAGES = [
   }
 ];
 
+const QUIET_RMS = 0.01; // below this the microphone is effectively hearing nothing
+const BAR_SHAPE = [0.45, 0.8, 1, 0.7, 0.45];
+const formatTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
 /** Decode any browser-recorded audio and re-encode it as 16-bit mono PCM WAV. */
 async function blobToWav(blob: Blob): Promise<Blob> {
   const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
@@ -83,6 +87,71 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
 
   const currentRecording = recordings[currentPassage];
 
+  // What the microphone is hearing right now, so the user can see that it works.
+  const [level, setLevel] = useState(0); // 0..1
+  const [seconds, setSeconds] = useState(0);
+  const [heardVoice, setHeardVoice] = useState(true);
+  const [micName, setMicName] = useState('');
+  const [isStarting, setIsStarting] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const stopMeterRef = useRef<(() => boolean) | null>(null); // returns whether a voice was heard
+  const discardRef = useRef(false); // reset pressed while recording
+  const playWhenReadyRef = useRef(false); // play pressed while recording
+  const leftScreenRef = useRef(false);
+
+  const startMeter = (stream: MediaStream) => {
+    const startedAt = Date.now();
+    let ctx: AudioContext | null = null;
+    let analyser: AnalyserNode | null = null;
+    try {
+      ctx = new AudioContext();
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      ctx.resume().catch(() => {});
+    } catch (e) {
+      console.warn('Microphone level meter unavailable:', e); // recording still works without it
+      analyser = null;
+    }
+    const samples = new Float32Array(2048);
+    let heard = false;
+    // Only judge silence once the meter has really been listening: on a busy device it can start late.
+    const listenedFor = () => (ctx && analyser ? ctx.currentTime : 0);
+    setHeardVoice(true);
+    const timer = setInterval(() => {
+      const elapsed = (Date.now() - startedAt) / 1000;
+      setSeconds(elapsed);
+      if (!analyser) return;
+      analyser.getFloatTimeDomainData(samples);
+      const rms = Math.sqrt(samples.reduce((sum, s) => sum + s * s, 0) / samples.length);
+      setLevel(Math.min(1, rms * 8));
+      if (rms > QUIET_RMS) heard = true;
+      setHeardVoice(heard || listenedFor() < 3);
+    }, 80);
+    stopMeterRef.current = () => {
+      clearInterval(timer);
+      heard = heard || listenedFor() < 1;
+      ctx?.close().catch(() => {});
+      setLevel(0);
+      setHeardVoice(heard);
+      stopMeterRef.current = null;
+      return heard;
+    };
+  };
+
+  // Leaving the screen must always switch the microphone off.
+  useEffect(() => {
+    leftScreenRef.current = false;
+    return () => {
+      leftScreenRef.current = true;
+      discardRef.current = true;
+      stopMeterRef.current?.();
+      const recorder = mediaRecorderRef.current;
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      recorder?.stream.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
   // One preview player at a time: the play button toggles play/pause instead of
   // starting another overlapping copy on every press.
   const previewRef = useRef<HTMLAudioElement | null>(null);
@@ -90,6 +159,10 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
 
   // Stop the preview when the recording changes (new take, reset, other passage) or on leaving.
   useEffect(() => {
+    if (currentRecording && playWhenReadyRef.current) {
+      playWhenReadyRef.current = false;
+      togglePreview();
+    }
     return () => {
       const audio = previewRef.current;
       if (audio) {
@@ -102,6 +175,12 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
   }, [currentRecording]);
 
   const togglePreview = () => {
+    if (isRecording && !currentRecording) {
+      // Pressed while still recording: finish the recording, then play it.
+      playWhenReadyRef.current = true;
+      stopRecording();
+      return;
+    }
     if (!currentRecording) return;
     let audio = previewRef.current;
     if (!audio) {
@@ -112,18 +191,34 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
       previewRef.current = audio;
     }
     if (audio.paused) {
-      audio.play().catch(() => setIsPreviewing(false));
+      audio.play().catch((e) => {
+        setIsPreviewing(false);
+        if (e?.name === 'AbortError') return; // paused again before it started
+        console.error('Could not play the recording:', e);
+        setMessage('Could not play this recording. Press reset and record again.');
+      });
     } else {
       audio.pause();
     }
   };
 
   const startRecording = async () => {
+    if (isStarting) return;
+    setMessage(null);
+    setIsStarting(true);
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (leftScreenRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      const micStream = stream;
+      const mediaRecorder = new MediaRecorder(micStream);
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
+      discardRef.current = false;
+      playWhenReadyRef.current = false;
 
       mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
@@ -131,9 +226,20 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
         }
       };
 
+      // Runs on the stop button, and also if the microphone is unplugged or turned off.
       mediaRecorder.onstop = () => {
+        micStream.getTracks().forEach((track) => track.stop());
+        const heard = stopMeterRef.current?.() ?? true;
+        setIsRecording(false);
+        if (discardRef.current) return;
         const mimeType = mediaRecorder.mimeType || 'audio/webm';
         const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+        if (audioBlob.size === 0) {
+          playWhenReadyRef.current = false;
+          setMessage('Nothing was recorded. Check your microphone and try again.');
+          return;
+        }
+        if (!heard) setMessage('This recording sounds silent. Check your microphone, then press reset and try again.');
         setRecordings(prev => {
           const next = [...prev];
           next[currentPassage] = audioBlob;
@@ -142,36 +248,62 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
       };
 
       mediaRecorder.start();
+      setMicName(micStream.getAudioTracks()[0]?.label ?? '');
+      setSeconds(0);
       setIsRecording(true);
-      
+      startMeter(micStream);
+
       setRecordings(prev => {
         const next = [...prev];
         next[currentPassage] = null;
         return next;
       });
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error accessing microphone:', error);
-      alert('Microphone access is required to clone your voice.');
+      stream?.getTracks().forEach((track) => track.stop());
+      setMessage(
+        error?.name === 'NotAllowedError'
+          ? 'The microphone is blocked. Allow it from the icon beside the web address, then try again.'
+          : error?.name === 'NotFoundError'
+            ? 'No microphone was found. Connect one and try again.'
+            : 'Could not start the microphone. Close other apps that use it and try again.'
+      );
+    } finally {
+      setIsStarting(false);
     }
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-      mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
-    }
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') recorder.stop(); // the rest happens in onstop
   };
 
   const resetRecording = () => {
+    setMessage(null);
+    if (isRecording) {
+      discardRef.current = true;
+      stopRecording();
+    }
+    setSeconds(0);
     setRecordings(prev => {
       const next = [...prev];
       next[currentPassage] = null;
       return next;
     });
-    setIsRecording(false);
   };
 
+  const status = message
+    ? message
+    : isStarting
+      ? 'Allow the microphone if your browser asks…'
+      : isRecording
+        ? heardVoice
+          ? 'Recording. Press the red square when you finish.'
+          : "We can't hear you. Speak louder or check your microphone."
+        : currentRecording
+          ? 'Recorded. Press play to listen, or reset to try again.'
+          : 'Press the microphone to start recording.';
+  const statusIsProblem = !!message || (isRecording && !heardVoice);
   const allRecorded = recordings.every(r => r !== null);
 
   const uploadVoice = async () => {
@@ -229,12 +361,14 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
 
   const nextPassage = () => {
     if (currentPassage < PASSAGES.length - 1) {
+      setMessage(null);
       setCurrentPassage(c => c + 1);
     }
   };
 
   const prevPassage = () => {
     if (currentPassage > 0) {
+      setMessage(null);
       setCurrentPassage(c => c - 1);
     }
   };
@@ -279,7 +413,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
           <div className="w-full flex items-center justify-between mb-6">
             <button 
               onClick={prevPassage} 
-              disabled={currentPassage === 0} 
+              disabled={currentPassage === 0 || isRecording || isStarting} 
               className="text-brand-text-muted hover:text-brand-light-text dark:hover:text-white disabled:opacity-30 transition-colors p-1"
             >
               <ChevronLeft className="w-5 h-5" />
@@ -287,7 +421,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
             <p className="text-xs font-bold tracking-widest uppercase text-brand-gold">{PASSAGES[currentPassage].title}</p>
             <button 
               onClick={nextPassage} 
-              disabled={currentPassage === PASSAGES.length - 1} 
+              disabled={currentPassage === PASSAGES.length - 1 || isRecording || isStarting} 
               className="text-brand-text-muted hover:text-brand-light-text dark:hover:text-white disabled:opacity-30 transition-colors p-1"
             >
               <ChevronRight className="w-5 h-5" />
@@ -298,18 +432,30 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
             "{PASSAGES[currentPassage].text}"
           </p>
           
-          <div className={`flex items-center gap-1 mb-8 h-8 ${isRecording ? 'animate-pulse' : 'opacity-50'}`}>
-             <div className="w-1 h-3 bg-brand-gold/40 rounded-full"></div>
-             <div className="w-1 h-6 bg-brand-gold/60 rounded-full"></div>
-             <div className="w-1 h-8 bg-brand-gold rounded-full"></div>
-             <div className="w-1 h-5 bg-brand-gold/60 rounded-full"></div>
-             <div className="w-1 h-3 bg-brand-gold/40 rounded-full"></div>
+          {/* These bars follow the microphone: flat means it hears nothing */}
+          <div className={`flex items-center gap-1 mb-3 h-8 ${isRecording ? '' : 'opacity-50'}`} aria-hidden="true">
+            {BAR_SHAPE.map((shape, i) => (
+              <div
+                key={i}
+                className="w-1 bg-brand-gold rounded-full transition-[height] duration-75"
+                style={{ height: `${isRecording ? 4 + 28 * shape * level : 6}px` }}
+              ></div>
+            ))}
           </div>
-          
+          <p className="text-sm font-medium text-brand-light-text dark:text-white tabular-nums h-5" data-testid="record-time">
+            {isRecording ? formatTime(seconds) : ''}
+          </p>
+          <p role="status" className={`text-sm text-center mb-1 ${statusIsProblem ? 'text-red-600 dark:text-red-400' : 'text-brand-text-muted'}`}>
+            {status}
+          </p>
+          <p className="text-xs text-brand-text-muted text-center mb-6 min-h-4">
+            {isRecording && micName ? `Using: ${micName}` : ''}
+          </p>
           <div className="flex items-center gap-6">
             <button 
               onClick={resetRecording}
-              disabled={isRecording || !currentRecording}
+              disabled={!isRecording && !currentRecording}
+              aria-label="Reset recording"
               className="w-12 h-12 rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center text-brand-text-muted hover:text-brand-light-text dark:hover:text-white hover:border-slate-500 transition-colors disabled:opacity-50"
             >
               <RotateCcw className="w-5 h-5" />
@@ -317,7 +463,8 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
             
             <button 
               onClick={isRecording ? stopRecording : startRecording}
-              disabled={!!currentRecording}
+              disabled={!!currentRecording || isStarting}
+              aria-label={isRecording ? 'Stop recording' : 'Start recording'}
               className={`w-20 h-20 rounded-full border ${isRecording ? 'border-red-500/50' : 'border-slate-600'} flex items-center justify-center relative group disabled:opacity-50`}
             >
               {isRecording && <div className="absolute inset-0 rounded-full border border-red-500/20 scale-110 animate-pulse"></div>}
@@ -336,7 +483,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
 
             <button 
               onClick={togglePreview}
-              disabled={!currentRecording}
+              disabled={!isRecording && !currentRecording}
               aria-label={isPreviewing ? 'Pause recording' : 'Play recording'}
               className="w-12 h-12 rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center text-brand-text-muted hover:text-brand-light-text dark:hover:text-white hover:border-slate-500 transition-colors disabled:opacity-50"
             >
