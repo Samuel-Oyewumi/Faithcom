@@ -1,5 +1,7 @@
+import { isApp } from '../lib/api'; // saving a file from the phone app is not built yet
+import { isPro } from '../lib/plan';
 import { useEffect, useRef, useState } from 'react';
-import { AudioLines, ChevronDown, CloudRain, Download, Heart, Loader2, LucideIcon, Minus, Moon, Pause, Pencil, Play, Plus, Repeat, SkipBack, SkipForward, Trash2 } from 'lucide-react';
+import { AudioLines, ChevronDown, CloudRain, Download, Heart, Loader2, Lock, LucideIcon, Minus, Moon, Pause, Pencil, Play, Plus, Repeat, SkipBack, SkipForward, Trash2 } from 'lucide-react';
 import { AMBIENCE_BEDS, MUSIC_BEDS } from '../lib/audioMix';
 import { useOwnSounds } from '../lib/ownSounds';
 import { Confession, confessionName, isOwnConfession } from '../lib/confessionsStore';
@@ -22,6 +24,7 @@ interface ConfessionPlayerProps {
   onEdit: () => void;
   onDelete: () => void;
   onRecordVoice: () => void;
+  onUpgrade: () => void;
 }
 
 // Long confessions step down in size so most of them fit without scrolling.
@@ -48,7 +51,7 @@ function RepeatProgress({ player }: { player: ConfessionPlayerState }) {
   );
 }
 
-export function ConfessionPlayer({ player, confession, favourite, onFavourite, onPrevious, onNext, onClose, onEdit, onDelete, onRecordVoice }: ConfessionPlayerProps) {
+export function ConfessionPlayer({ player, confession, favourite, onFavourite, onPrevious, onNext, onClose, onEdit, onDelete, onRecordVoice, onUpgrade }: ConfessionPlayerProps) {
   const { phase, playing, problem, done, repeatCount, untilStopped, myTurn, pauseSeconds, mix, sleepSeconds, downloadStatus } = player;
   const [tool, setTool] = useState<Tool | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -120,16 +123,16 @@ export function ConfessionPlayer({ player, confession, favourite, onFavourite, o
             <button type="button" onClick={onEdit} aria-label="Edit" title="Edit" className={iconButton}><Pencil className="w-5 h-5" /></button>
           </>
         )}
-        <button
+        {!isApp && (<button
           type="button"
-          onClick={player.download}
+          onClick={isPro() ? player.download : onUpgrade}
           disabled={downloadStatus !== null}
-          aria-label="Download MP3"
-          title="Download MP3"
-          className={`${iconButton} ${downloadStatus ? 'text-xs font-medium tabular-nums' : ''}`}
+          aria-label={isPro() ? 'Download MP3' : 'Download MP3 with Pro'}
+          title={isPro() ? 'Download MP3' : 'Download MP3 with Pro'}
+          className={`${iconButton} relative ${downloadStatus ? 'text-xs font-medium tabular-nums' : ''}`}
         >
-          {downloadStatus === null ? <Download className="w-5 h-5" /> : downloadStatus.endsWith('%') ? downloadStatus : <Loader2 className="w-5 h-5 animate-spin" />}
-        </button>
+          {downloadStatus === null ? <><Download className="w-5 h-5" />{!isPro() && <Lock className="absolute right-1.5 bottom-1.5 w-3 h-3" />}</> : downloadStatus.endsWith('%') ? downloadStatus : <Loader2 className="w-5 h-5 animate-spin" />}
+        </button>)}
         <button type="button" onClick={onFavourite} aria-label="Favourite" aria-pressed={favourite} title="Favourite" className={iconButton}>
           <Heart className={`w-5 h-5 ${favourite ? 'fill-brand-amber text-brand-amber' : ''}`} />
         </button>
@@ -230,7 +233,7 @@ export function ConfessionPlayer({ player, confession, favourite, onFavourite, o
             </div>
           )}
           {tool === 'voice' && <VoiceControls style={player.buildUp ? null : player.style} onStyleChange={player.setStyle} speed={player.speed} onSpeedChange={player.setSpeed} volume={mix.voiceVolume} onVolumeChange={(voiceVolume) => player.setMix({ ...mix, voiceVolume })} accent="amber" />}
-          {tool === 'sounds' && <MixPanel settings={mix} onChange={player.setMix} accent="amber" />}
+          {tool === 'sounds' && <MixPanel settings={mix} onChange={player.setMix} onUpgrade={onUpgrade} accent="amber" />}
           {tool === 'sleep' && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Stop after">
               {[null, 15, 30, 45, 60, 120].map((m) => {

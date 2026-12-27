@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FaithCom</string>
+    <string name="title_activity_main">FaithCom</string>
+    <string name="package_name">com.faithcom.app</string>
+    <string name="custom_url_scheme">com.faithcom.app</string>
+</resources>

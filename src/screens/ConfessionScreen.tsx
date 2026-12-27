@@ -172,6 +172,7 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
           onEdit={() => write(active.id)}
           onDelete={() => remove(active)}
           onRecordVoice={() => onNavigate('clone')}
+          onUpgrade={() => { player.stop(); onNavigate('subscription'); }}
         />
       )}
     </div>

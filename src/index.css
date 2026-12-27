@@ -19,8 +19,8 @@
   --color-brand-light-surface: #FFFFFF;
   --color-brand-light-text: #1C1F2E;
   
-  --font-serif: 'Playfair Display', serif;
-  --font-sans: 'Inter', sans-serif;
+  --font-serif: 'Playfair Display Variable', Georgia, serif;
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
 }
 
 body {

@@ -6,6 +6,7 @@ import axios from 'axios';
 import FormData from 'form-data';
 import { createServer as createViteServer } from 'vite';
 import { asDelivery, directText } from './src/lib/voiceStyle';
+import { createQueue } from './src/lib/queue';
 
 dotenv.config();
 
@@ -13,6 +14,19 @@ const app = express();
 const PORT = 3000;
 
 app.use(express.json());
+
+// The phone app's pages come from the phone itself, at these addresses
+const APP_ORIGINS = ['https://localhost', 'capacitor://localhost'];
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && APP_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Vary', 'Origin');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+  }
+  next();
+});
 
 // Setup multer for memory storage
 const upload = multer({ storage: multer.memoryStorage() });
@@ -140,6 +154,10 @@ async function withRetries<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
   }
 }
 
+// Fish Audio refuses requests above the plan's limit (5 at once on pay as you go, 10 on Starter).
+// With many listeners the rest wait here for their turn instead of failing.
+const fishQueue = createQueue(Number(process.env.FISH_MAX_CONCURRENT) || 5);
+
 // Endpoint: POST /api/voice/clone-fish
 app.post('/api/voice/clone-fish', upload.array('audios', 5), async (req, res) => {
   try {
@@ -205,7 +223,7 @@ app.post('/api/voice/generate-fish', async (req, res) => {
 
     console.log(`Generating TTS via Fish Audio for: ${contentId}`);
 
-    const response = await withRetries(() =>
+    const response = await withRetries(() => fishQueue(() =>
       axios.post(
         'https://api.fish.audio/v1/tts',
         {
@@ -223,7 +241,7 @@ app.post('/api/voice/generate-fish', async (req, res) => {
           responseType: 'arraybuffer',
           timeout: 120_000, // long chapters can take a while to synthesize
         }
-      )
+      ))
     );
 
     const rawBase64 = Buffer.from(response.data).toString('base64');

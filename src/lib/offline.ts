@@ -1,6 +1,7 @@
 // Keeps what has been made or opened on this device, so that it works again without internet:
 // every recording of the listener's voice, and the Bible text they have opened.
 import { Delivery, directText } from './voiceStyle';
+import { apiUrl } from './api';
 
 export interface VoiceRequest {
   endpoint: string;
@@ -71,7 +72,7 @@ export async function getVoiceAudio(r: VoiceRequest): Promise<string> {
     console.error('Could not look for a saved recording', e);
   }
   const { endpoint, ...body } = r;
-  const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch(apiUrl(endpoint), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!res.ok) throw new Error('Failed to generate TTS');
   const src: string = (await res.json()).audioBase64;
   try {
@@ -96,6 +97,8 @@ export async function savedVoiceSize(): Promise<{ count: number; bytes: number }
 }
 
 export const clearSavedVoice = () => write('voice', (s) => s.clear());
+
+export const clearSavedText = () => write('bible', (s) => s.clear());
 
 // ---------- Bible text ----------
 

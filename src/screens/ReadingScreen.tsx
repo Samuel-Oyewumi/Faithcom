@@ -1007,7 +1007,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       )}
       {sheet === 'sound' && (
         <BottomSheet title="Sound" onClose={() => setSheet(null)}>
-          <MixPanel settings={mixSettings} onChange={setMixSettings} onDownload={handleDownloadMix} downloadStatus={downloadStatus} />
+          <MixPanel settings={mixSettings} onChange={setMixSettings} onDownload={handleDownloadMix} onUpgrade={() => onNavigate('subscription')} downloadStatus={downloadStatus} />
         </BottomSheet>
       )}
 
@@ -1022,7 +1022,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
           onPrevious={currentIndex > 0 ? () => readVerse(currentIndex - 1) : undefined}
           onNext={currentIndex + 1 < verses.length ? () => readVerse(currentIndex + 1) : undefined}
           onClose={() => setIsReadingMode(true)}
-          sounds={<MixPanel settings={mixSettings} onChange={setMixSettings} onDownload={handleDownloadMix} downloadStatus={downloadStatus} />}
+          sounds={<MixPanel settings={mixSettings} onChange={setMixSettings} onDownload={handleDownloadMix} onUpgrade={() => onNavigate('subscription')} downloadStatus={downloadStatus} />}
         />
       )}
 

@@ -1,4 +1,4 @@
-import { ChevronLeft, MoreVertical, CheckCircle2 } from 'lucide-react';
+import { ChevronLeft, CheckCircle2 } from 'lucide-react';
 import { ScreenType } from '../types';
 
 interface SubscriptionScreenProps {
@@ -14,9 +14,7 @@ export function SubscriptionScreen({ onNavigate }: SubscriptionScreenProps) {
           <ChevronLeft className="w-6 h-6" />
         </button>
         <h1 className="text-xl font-serif text-brand-gold">Faithcom</h1>
-        <button className="text-brand-text-muted hover:text-brand-light-text dark:hover:text-white transition-colors">
-          <MoreVertical className="w-5 h-5" />
-        </button>
+        <div className="w-6 h-6"></div>
       </header>
 
       <main className="flex-1 px-6 flex flex-col items-center">
@@ -33,7 +31,7 @@ export function SubscriptionScreen({ onNavigate }: SubscriptionScreenProps) {
         </h2>
         
         <p className="text-brand-text-muted text-center text-lg font-serif mb-10 max-w-sm leading-relaxed">
-          A gentle invitation to continue the spiritual journey without limits. Immerse yourself in the Word without restrictions.
+          A gentle invitation to continue the spiritual journey, with a new chapter in your own voice each day.
         </p>
 
         {/* Features Card */}
@@ -41,8 +39,8 @@ export function SubscriptionScreen({ onNavigate }: SubscriptionScreenProps) {
           <div className="flex gap-4">
             <CheckCircle2 className="w-6 h-6 text-brand-text-muted flex-shrink-0" />
             <div>
-              <h3 className="text-brand-light-text dark:text-white font-medium mb-1">Custom background music uploads</h3>
-              <p className="text-brand-text-muted text-sm">Set your perfect atmosphere.</p>
+              <h3 className="text-brand-light-text dark:text-white font-medium mb-1">More of your own background sounds</h3>
+              <p className="text-brand-text-muted text-sm">Your first 3 uploads are free. With Pro, keep adding.</p>
             </div>
           </div>
 
@@ -51,8 +49,8 @@ export function SubscriptionScreen({ onNavigate }: SubscriptionScreenProps) {
           <div className="flex gap-4">
             <CheckCircle2 className="w-6 h-6 text-brand-text-muted flex-shrink-0" />
             <div>
-              <h3 className="text-brand-light-text dark:text-white font-medium mb-1">Unlimited voice generations</h3>
-              <p className="text-brand-text-muted text-sm">Experience scriptures endlessly.</p>
+              <h3 className="text-brand-light-text dark:text-white font-medium mb-1">30 new chapters a month</h3>
+              <p className="text-brand-text-muted text-sm">A new chapter in your voice every day. Listen again as often as you like.</p>
             </div>
           </div>
           
@@ -61,8 +59,8 @@ export function SubscriptionScreen({ onNavigate }: SubscriptionScreenProps) {
           <div className="flex gap-4">
             <CheckCircle2 className="w-6 h-6 text-brand-text-muted flex-shrink-0" />
             <div>
-              <h3 className="text-brand-light-text dark:text-white font-medium mb-1">Faster voice generation</h3>
-              <p className="text-brand-text-muted text-sm">Your requests are prioritized, so new passages and confessions are ready in seconds, not minutes.</p>
+              <h3 className="text-brand-light-text dark:text-white font-medium mb-1">Download as MP3</h3>
+              <p className="text-brand-text-muted text-sm">Keep chapters and confessions as files, in your voice with your sounds.</p>
             </div>
           </div>
         </div>
@@ -70,15 +68,14 @@ export function SubscriptionScreen({ onNavigate }: SubscriptionScreenProps) {
         {/* Price */}
         <div className="text-center mb-8">
           <div className="flex items-end justify-center gap-1 mb-2">
-            <span className="text-5xl font-serif text-brand-gold">$9.99</span>
+            <span className="text-5xl font-serif text-brand-gold">$4.99</span>
             <span className="text-brand-light-text dark:text-white pb-1">/ month</span>
           </div>
           <p className="text-brand-text-muted text-sm">Cancel anytime</p>
         </div>
 
-        <button className="w-full max-w-md bg-brand-gold hover:bg-brand-gold-light text-black font-medium py-4 rounded-full transition-colors mb-6">
-          Continue My Journey
-        </button>
+        {/* Payments are not connected yet */}
+        <p className="w-full max-w-md text-center border border-brand-gold/40 text-brand-light-text dark:text-white font-medium py-4 rounded-full mb-6">Coming soon</p>
 
         <button onClick={() => onNavigate('home')} className="text-brand-text-muted hover:text-brand-light-text dark:hover:text-white transition-colors font-medium">
           Maybe later

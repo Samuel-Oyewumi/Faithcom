@@ -1,12 +1,16 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Download, Loader2, Trash2, Upload } from 'lucide-react';
+import { Download, Loader2, Lock, Trash2, Upload } from 'lucide-react';
 import { AMBIENCE_BEDS, MUSIC_BEDS, MixSettings } from '../lib/audioMix';
+import { isApp } from '../lib/api';
+import { countUpload, isPro, uploadsLeft } from '../lib/plan';
 import { addOwnSound, deleteOwnSound, OwnSound, useOwnSounds } from '../lib/ownSounds';
 
 interface MixPanelProps {
   settings: MixSettings;
   onChange: (s: MixSettings) => void;
   onDownload?: () => void;
+  /** Opens the Pro page. */
+  onUpgrade: () => void;
   /** Progress text while a download is being prepared; null when idle. */
   downloadStatus?: string | null;
   accent?: 'gold' | 'amber';
@@ -15,8 +19,9 @@ interface MixPanelProps {
 }
 
 /** Background sound + instrumental picker with volume sliders, the user's own sounds, and a "Download MP3" button. */
-export function MixPanel({ settings, onChange, onDownload, downloadStatus = null, accent = 'gold', children }: MixPanelProps) {
+export function MixPanel({ settings, onChange, onDownload, onUpgrade, downloadStatus = null, accent = 'gold', children }: MixPanelProps) {
   const own = useOwnSounds();
+  const left = uploadsLeft(own.length);
   const fileRef = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState('');
@@ -33,7 +38,9 @@ export function MixPanel({ settings, onChange, onDownload, downloadStatus = null
     setProblem('');
     setAdding(true);
     try {
+      const kept = own.length;
       const sound = await addOwnSound(file);
+      countUpload(kept);
       onChange({ ...latest.current, music: sound.id }); // use it straight away
     } catch (e) {
       setProblem((e as Error).message);
@@ -136,25 +143,25 @@ export function MixPanel({ settings, onChange, onDownload, downloadStatus = null
       />
       <button
         type="button"
-        onClick={() => fileRef.current?.click()}
+        onClick={() => (left > 0 ? fileRef.current?.click() : onUpgrade())}
         disabled={adding}
         className="w-full min-h-11 flex items-center justify-center gap-2 border border-slate-300 dark:border-slate-700 text-brand-light-text dark:text-white text-sm font-medium rounded-xl mb-2 hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors disabled:opacity-60"
       >
-        {adding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-        {adding ? 'Adding…' : 'Add your own sound'}
+        {adding ? <Loader2 className="w-4 h-4 animate-spin" /> : left > 0 ? <Upload className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+        {adding ? 'Adding…' : left > 0 ? 'Add your own sound' : 'Add more sounds with Pro'}
       </button>
       {problem && <p role="alert" className="text-sm text-red-700 dark:text-red-400 mb-2">{problem}</p>}
-      <p className="text-xs text-slate-600 dark:text-brand-text-muted mb-3">Plays softly under your voice when you press Play. Sounds you add stay on this device.</p>
+      <p className="text-xs text-slate-600 dark:text-brand-text-muted mb-3">Plays softly under your voice when you press Play. Sounds you add stay on this device.{Number.isFinite(left) && left > 0 && ` You can add ${left} more for free.`}</p>
 
-      {onDownload && (
+      {onDownload && !isApp && (/* saving a file from the phone app is not built yet */
         <button
           type="button"
-          onClick={onDownload}
+          onClick={isPro() ? onDownload : onUpgrade}
           disabled={downloadStatus !== null}
           className={`w-full flex items-center justify-center gap-2 ${btn} text-black font-medium py-2.5 rounded-xl transition-opacity disabled:opacity-60`}
         >
-          {downloadStatus !== null ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-          {downloadStatus ?? 'Download MP3'}
+          {downloadStatus !== null ? <Loader2 className="w-4 h-4 animate-spin" /> : isPro() ? <Download className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+          {downloadStatus ?? (isPro() ? 'Download MP3' : 'Download MP3 with Pro')}
         </button>
       )}
       <span className="sr-only" aria-live="polite">{downloadStatus ?? ''}</span>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The stand-in logo from index.html -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="25.2" android:translateY="25.2">
+        <path android:pathData="M48,10v76M30,32h36" android:strokeColor="#D4A537" android:strokeWidth="7" android:strokeLineCap="round" />
+        <path android:pathData="M31,48v26M65,48v26" android:strokeColor="#D4A537" android:strokeWidth="7" android:strokeLineCap="round" />
+        <path android:pathData="M14,56v10M82,56v10" android:strokeColor="#D4A537" android:strokeWidth="7" android:strokeLineCap="round" />
+    </group>
+</vector>

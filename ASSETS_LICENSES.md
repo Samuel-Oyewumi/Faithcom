@@ -20,3 +20,11 @@ encoded to 96 kbps (ambience) / 112 kbps (music) MP3.
 
 To regenerate the synthesized files: `python scripts/synth_beds.py <outdir>` (needs numpy), then
 encode each WAV with ffmpeg, e.g. `ffmpeg -i rain.wav -c:a libmp3lame -b:a 96k public/ambience/rain.mp3`.
+
+## Fonts
+
+Bundled from the npm packages `@fontsource-variable/inter` and `@fontsource-variable/playfair-display`,
+both under the SIL Open Font License 1.1 (https://openfontlicense.org).
+
+- Inter: Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+- Playfair Display: Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display)

@@ -3,6 +3,7 @@ import { X, Mic, Square, Loader2, Check, RotateCcw, Play, Pause, Lock, ChevronRi
 import { ScreenType } from '../types';
 import { cleanVoice } from '../lib/cleanVoice';
 import { encodeWav } from '../lib/wav';
+import { apiUrl } from '../lib/api';
 
 interface VoiceCloneScreenProps {
   onNavigate: (screen: ScreenType) => void;
@@ -318,7 +319,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
       }
 
       const endpoint = provider === 'fish' ? '/api/voice/clone-fish' : '/api/voice/clone';
-      const response = await fetch(endpoint, {
+      const response = await fetch(apiUrl(endpoint), {
         method: 'POST',
         body: formData,
       });

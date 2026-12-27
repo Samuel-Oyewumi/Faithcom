@@ -109,6 +109,11 @@ export async function deleteOwnSound(id: string) {
   publish(sounds.filter((s) => s.id !== id));
 }
 
+export async function deleteAllOwnSounds() {
+  await change((store) => store.clear());
+  publish([]);
+}
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   loadOwnSounds();
