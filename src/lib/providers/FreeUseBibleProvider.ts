@@ -1,5 +1,6 @@
 import { FreeUseBibleApi } from 'free-use-bible-api';
 import { BibleProvider, BibleVersion, BibleBook, BibleVerse } from '../BibleProviderTypes';
+import { verseText } from '../verseText';
 
 const api = new FreeUseBibleApi();
 
@@ -30,7 +31,7 @@ export class FreeUseBibleProvider implements BibleProvider {
 
   async getChapter(versionId: string, bookId: string, chapter: number): Promise<BibleVerse[]> {
     try {
-      const res = await api.getSimpleTranslationBookChapter(versionId, bookId, chapter);
+      const res = await api.getTranslationBookChapter(versionId, bookId, chapter);
       
       const verses: BibleVerse[] = [];
       if (res && res.chapter && res.chapter.content) {
@@ -38,7 +39,7 @@ export class FreeUseBibleProvider implements BibleProvider {
           if (content.type === 'verse') {
             verses.push({
               number: content.number,
-              text: content.text
+              text: verseText(content.content)
             });
           }
         }

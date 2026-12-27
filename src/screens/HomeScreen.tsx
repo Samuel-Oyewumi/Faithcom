@@ -2,6 +2,8 @@ import { Menu, UserCircle, Play, BookOpen, Volume2 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { ScreenType } from '../types';
 import { getActivity } from '../lib/activity';
+import { bibleProvider } from '../lib/bibleProvider';
+import { getDailyVerse, getVerseText, readingHandoff, verseLabel } from '../lib/dailyVerse';
 
 interface HomeScreenProps {
   onNavigate: (screen: ScreenType) => void;
@@ -16,6 +18,13 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
   }, []);
 
   const { streak } = getActivity();
+
+  const [dailyVerse] = useState(() => getDailyVerse());
+  const [dailyText, setDailyText] = useState('');
+  useEffect(() => {
+    // Without a connection the card still shows which verse it is
+    getVerseText(dailyVerse, bibleProvider).then(setDailyText).catch((e) => console.error(e));
+  }, [dailyVerse]);
 
   // Dynamic greeting based on current time
   const getGreeting = () => {
@@ -64,16 +73,18 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
 
         {/* Cards */}
         <div className="w-full max-w-md space-y-4">
-          <div 
-            onClick={() => onNavigate('reading')}
-            className="bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 p-5 rounded-2xl flex flex-col gap-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors shadow-sm dark:shadow-none"
+          <button
+            type="button"
+            onClick={() => { readingHandoff.verse = dailyVerse; onNavigate('reading'); }}
+            className="w-full text-left bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 p-5 rounded-2xl flex flex-col gap-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors shadow-sm dark:shadow-none"
           >
             <BookOpen className="text-brand-gold w-5 h-5" />
             <div>
               <h3 className="text-brand-light-text dark:text-white font-medium text-base mb-1">Daily Verse</h3>
-              <p className="text-brand-text-muted text-sm">John 14:27</p>
+              {dailyText && <p className="text-brand-light-text dark:text-brand-text font-serif text-lg leading-snug mb-2">{dailyText}</p>}
+              <p className="text-slate-600 dark:text-brand-text-muted text-sm">{verseLabel(dailyVerse)}</p>
             </div>
-          </div>
+          </button>
 
           <div 
             onClick={() => onNavigate('confessions')}

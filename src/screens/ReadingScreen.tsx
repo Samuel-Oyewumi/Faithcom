@@ -9,6 +9,7 @@ import { MixPanel } from '../components/MixPanel';
 import { VoiceControls } from '../components/VoiceControls';
 import { asVoiceStyle, VoiceStyle } from '../lib/voiceStyle';
 import { addActivity } from '../lib/activity';
+import { readingHandoff } from '../lib/dailyVerse';
 
 // Verses are synthesized one at a time: playback starts as soon as the first verse is
 // ready (~2s) while the next few are prepared in the background. Fish Audio allows
@@ -85,7 +86,10 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   
   const [currentVersion, setCurrentVersion] = useState<BibleVersion | null>(null);
   const [currentBook, setCurrentBook] = useState<BibleBook | null>(null);
-  const [currentChapter, setCurrentChapter] = useState(23);
+  const [openAt] = useState(() => readingHandoff.verse); // sent here from a verse on another screen
+  const openAtRef = useRef(openAt);
+  useEffect(() => { readingHandoff.verse = null; }, []);
+  const [currentChapter, setCurrentChapter] = useState(openAt?.chapter ?? 23);
   
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -193,7 +197,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         setBooks(b);
         // Default to Psalms if not already set, or if switching version
         if (!currentBook) {
-          const defaultBook = b.find(book => book.id === 'PSA' || book.name === 'Psalms') || b[0];
+          const defaultBook = b.find(book => book.id === openAt?.bookId) || b.find(book => book.id === 'PSA' || book.name === 'Psalms') || b[0];
           if (defaultBook) {
             setCurrentBook(defaultBook);
           }
@@ -223,6 +227,10 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         }));
         setVerses(mappedSegments);
         resetPlayback(mappedSegments.length);
+        const target = openAtRef.current;
+        if (target?.bookId === currentBook!.id && target.chapter === currentChapter) {
+          setCurrentIndex(Math.max(0, mappedSegments.findIndex((s) => s.number === target.verse)));
+        }
       } catch (e) {
         console.error(e);
         setError("Failed to load chapter.");
@@ -876,6 +884,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                       <button
                         key={i}
                         onClick={() => {
+                          openAtRef.current = null; // a chapter picked by hand starts at its first verse
                           setCurrentBook(b);
                           setCurrentChapter(i + 1);
                           setShowBookPicker(false);
