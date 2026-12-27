@@ -8,6 +8,7 @@ import { backgroundPlayer, buildMixMp3, downloadBlob, loadMixSettings, saveMixSe
 import { MixPanel } from '../components/MixPanel';
 import { VoiceControls } from '../components/VoiceControls';
 import { asVoiceStyle, VoiceStyle } from '../lib/voiceStyle';
+import { addActivity } from '../lib/activity';
 
 // Verses are synthesized one at a time: playback starts as soon as the first verse is
 // ready (~2s) while the next few are prepared in the background. Fish Audio allows
@@ -441,6 +442,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   const handleAudioEnded = () => {
     if (isUnlockClip(audioRef.current)) return; // the silent iOS unlock clip, not a verse
     if (audibleTokenRef.current !== playTokenRef.current) return; // paused at the very moment the verse ended
+    addActivity('verses');
     if (currentIndex + 1 < verses.length) {
       playAfterPause(currentIndex + 1);
     } else if (isLooping) {

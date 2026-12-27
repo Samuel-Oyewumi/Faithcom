@@ -8,7 +8,12 @@ web
 
 ## Users
 
-All groups of people who want to hear scripture and speak confessions. The owner chose not to narrow this to one age group, life season or church setting.
+FaithCom is open to all groups of people who want to hear scripture and speak confessions. Primarily it serves these four:
+
+- Everyday believers: Christians of any age who want scripture and confessions in daily life
+- Young adults: students and young workers who live on their phones
+- People in a hard season: those facing anxiety, sickness or need who want to speak truth over it
+- Churches and groups: pastors or leaders who share it with their members
 
 They use it at every one of these moments:
 
@@ -42,6 +47,7 @@ Working now:
 - Three reading styles (Meditative, Natural, Bold), a speed control and pauses.
 - Rain, wind, fire and birds, plus three instrumentals.
 - Confessions: write, edit, delete, favourite, filter, repeat and count for today.
+- Real day streak, confessions said and verses heard, counted in the browser from the day the counter was added.
 
 Constraints:
 
@@ -71,8 +77,6 @@ There are no testimonials, user numbers, reviews or press. Do not invent them.
 
 Placeholder content still in the app, not real data:
 
-- Home: "Day 7 of your journey" and the Proverbs reading plan progress
-- Profile: "Active subscription", the 7 day streak, 12 confessions, 45 verses, and the "Overcoming Anxiety" favourite
 - Subscription: the $9.99 price
 
 ## Product Principles

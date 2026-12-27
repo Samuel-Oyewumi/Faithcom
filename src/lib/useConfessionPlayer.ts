@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { unlockAudioElement, isUnlockClip } from './audioUnlock';
 import { backgroundPlayer, buildMixMp3, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from './audioMix';
 import { asVoiceStyle, VoiceStyle } from './voiceStyle';
+import { addActivity } from './activity';
 import { addSaidToday, Confession, confessionName, getSaidToday } from './confessionsStore';
 
 /** speaking = the voice; waiting = the quiet between repeats (or the listener's turn). */
@@ -223,6 +224,7 @@ export function useConfessionPlayer() {
     if (!audio || !current || isUnlockClip(audio)) return;
     const count = doneRef.current + 1;
     setDoneBoth(count);
+    addActivity('confessions'); // before the daily count, which seeds it on first use
     setSaidToday(addSaidToday(current.id));
     const again = s.untilStopped || count < s.repeatCount;
     if (!again && !s.myTurn) {

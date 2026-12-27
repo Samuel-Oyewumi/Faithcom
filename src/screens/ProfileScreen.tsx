@@ -1,13 +1,16 @@
-import { ChevronLeft, Moon, Sun, Settings as SettingsIcon, Crown, UserCircle, Flame, MessageCircle, BookOpen, Edit2, Check } from 'lucide-react';
+import { ChevronLeft, Moon, Sun, Settings as SettingsIcon, UserCircle, Flame, MessageCircle, BookOpen, Edit2, Check, ChevronRight } from 'lucide-react';
 import { ScreenType } from '../types';
 import { useState, useEffect } from 'react';
+import { getActivity } from '../lib/activity';
+import { confessionHandoff, confessionName, getConfessions, getFavourites } from '../lib/confessionsStore';
+import { categoryOf } from '../components/confessionUi';
 
 interface ProfileScreenProps {
   onNavigate: (screen: ScreenType) => void;
 }
 
 export function ProfileScreen({ onNavigate }: ProfileScreenProps) {
-  const [profileName, setProfileName] = useState('Samuel');
+  const [profileName, setProfileName] = useState('Friend');
   const [isEditingName, setIsEditingName] = useState(false);
 
   useEffect(() => {
@@ -20,6 +23,10 @@ export function ProfileScreen({ onNavigate }: ProfileScreenProps) {
     localStorage.setItem('faithcom-user-name', profileName);
     setIsEditingName(false);
   };
+
+  const activity = getActivity();
+  const confessions = getConfessions();
+  const favourites = getFavourites().map((id) => confessions[id]).filter(Boolean);
 
   const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains('dark'));
 
@@ -86,36 +93,22 @@ export function ProfileScreen({ onNavigate }: ProfileScreenProps) {
             </button>
           </div>
 
-          {/* Subscription Badge */}
-          <div className="bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 rounded-2xl p-4 flex items-center justify-between mb-8 shadow-sm">
-            <div className="flex items-center gap-3">
-              <Crown className="text-brand-amber w-6 h-6" />
-              <div>
-                <p className="text-sm font-medium text-brand-light-text dark:text-white">Faithcom Premium</p>
-                <p className="text-xs text-brand-text-muted">Active subscription</p>
-              </div>
-            </div>
-            <button onClick={() => onNavigate('subscription')} className="px-4 py-1.5 rounded-full border border-brand-amber text-brand-amber text-xs font-medium hover:bg-brand-amber/10 transition-colors">
-              Manage
-            </button>
-          </div>
-
           {/* Stats Grid */}
           <div className="grid grid-cols-3 gap-3 mb-8">
             <div className="bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 rounded-2xl p-4 flex flex-col items-center justify-center shadow-sm">
               <Flame className="w-6 h-6 text-brand-gold mb-2" />
-              <p className="text-2xl font-serif text-brand-light-text dark:text-white mb-1">7</p>
+              <p className="text-2xl font-serif text-brand-light-text dark:text-white mb-1">{activity.streak}</p>
               <p className="text-[10px] tracking-wider uppercase text-brand-text-muted font-bold text-center">Day<br/>Streak</p>
             </div>
             <div className="bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 rounded-2xl p-4 flex flex-col items-center justify-center shadow-sm">
               <MessageCircle className="w-6 h-6 text-brand-amber mb-2" />
-              <p className="text-2xl font-serif text-brand-light-text dark:text-white mb-1">12</p>
-              <p className="text-[10px] tracking-wider uppercase text-brand-text-muted font-bold text-center">Confessions</p>
+              <p className="text-2xl font-serif text-brand-light-text dark:text-white mb-1">{activity.confessions}</p>
+              <p className="text-[10px] tracking-wider uppercase text-brand-text-muted font-bold text-center">Confessions<br/>said</p>
             </div>
             <div className="bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 rounded-2xl p-4 flex flex-col items-center justify-center shadow-sm">
               <BookOpen className="w-6 h-6 text-brand-gold mb-2" />
-              <p className="text-2xl font-serif text-brand-light-text dark:text-white mb-1">45</p>
-              <p className="text-[10px] tracking-wider uppercase text-brand-text-muted font-bold text-center">Verses</p>
+              <p className="text-2xl font-serif text-brand-light-text dark:text-white mb-1">{activity.verses}</p>
+              <p className="text-[10px] tracking-wider uppercase text-brand-text-muted font-bold text-center">Verses<br/>heard</p>
             </div>
           </div>
 
@@ -143,17 +136,26 @@ export function ProfileScreen({ onNavigate }: ProfileScreenProps) {
 
           {/* Favorites */}
           <p className="text-[10px] tracking-widest uppercase text-brand-text-muted font-bold mb-4 px-2">Favorites</p>
-          <div className="space-y-3">
-            <div className="bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 rounded-xl p-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors shadow-sm">
-              <div>
-                <p className="text-[10px] tracking-widest uppercase text-brand-amber font-bold mb-1">Peace</p>
-                <p className="text-brand-light-text dark:text-white font-serif">Overcoming Anxiety</p>
-              </div>
-              <button className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center text-brand-gold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                <div className="w-2 h-2 rounded-full bg-brand-gold"></div>
-              </button>
+          {favourites.length === 0 ? (
+            <p className="text-sm text-slate-600 dark:text-brand-text-muted px-2">Tap the heart on a confession to keep it here.</p>
+          ) : (
+            <div className="space-y-3">
+              {favourites.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => { confessionHandoff.openId = c.id; onNavigate('confessions'); }}
+                  className="w-full text-left bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 rounded-xl p-4 flex items-center justify-between gap-4 hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors shadow-sm"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-brand-light-text dark:text-white font-serif truncate">{confessionName(c)}</span>
+                    <span className="block text-sm text-slate-600 dark:text-brand-text-muted">{categoryOf(c.category).label}</span>
+                  </span>
+                  <ChevronRight className="w-5 h-5 flex-shrink-0 text-brand-text-muted" />
+                </button>
+              ))}
             </div>
-          </div>
+          )}
 
         </div>
       </main>

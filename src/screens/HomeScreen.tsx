@@ -1,6 +1,7 @@
 import { Menu, UserCircle, Play, BookOpen, Volume2 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { ScreenType } from '../types';
+import { getActivity } from '../lib/activity';
 
 interface HomeScreenProps {
   onNavigate: (screen: ScreenType) => void;
@@ -14,7 +15,7 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
     if (name) setUserName(name);
   }, []);
 
-  const streakDays = 7;
+  const { streak } = getActivity();
 
   // Dynamic greeting based on current time
   const getGreeting = () => {
@@ -39,7 +40,7 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
           <p className="text-xs tracking-widest uppercase text-brand-text-muted mb-1 font-medium">
             {getGreeting()}, {userName}
           </p>
-          <p className="text-sm text-brand-gold">Day {streakDays} of your journey</p>
+          {streak > 0 && <p className="text-sm text-brand-gold">{streak} day streak</p>}
         </div>
 
         {/* Hero Passage */}
@@ -83,18 +84,6 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
               <h3 className="text-brand-light-text dark:text-white font-medium text-base mb-1">Confessions</h3>
               <p className="text-brand-text-muted text-sm">Speak truth over anxiety</p>
             </div>
-          </div>
-
-          <div className="bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 p-5 rounded-2xl flex flex-col gap-4 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors shadow-sm dark:shadow-none">
-            <div className="flex items-center gap-3">
-              <BookOpen className="text-brand-gold w-5 h-5" />
-              <h3 className="text-brand-light-text dark:text-white font-medium text-base">Reading Plans</h3>
-            </div>
-            
-            <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-1.5">
-              <div className="bg-brand-gold h-1.5 rounded-full w-[45%]"></div>
-            </div>
-            <p className="text-brand-text-muted text-sm">Wisdom of Proverbs - Day 12</p>
           </div>
         </div>
       </main>
