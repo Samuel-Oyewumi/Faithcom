@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ChevronLeft, Search, Loader2, BookOpen } from 'lucide-react';
+import { ChevronLeft, Search, Loader2, BookOpen, History, X } from 'lucide-react';
 import { ScreenType } from '../types';
 import { bibleProvider } from '../lib/bibleProvider';
 import { readingHandoff, verseLabel } from '../lib/dailyVerse';
 import type { SearchResult } from '../lib/search';
+import { addSearch, getSearchHistory, removeSearch } from '../lib/searchHistory';
 
 interface SearchScreenProps {
   onNavigate: (screen: ScreenType, params?: any) => void;
@@ -15,17 +16,18 @@ export function SearchScreen({ onNavigate }: SearchScreenProps) {
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState('');
   const [searched, setSearched] = useState(''); // the words the results are for
+  const [history, setHistory] = useState(getSearchHistory);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!query.trim() || isSearching) return;
+  const search = async (words: string) => {
+    if (!words.trim() || isSearching) return;
 
     setIsSearching(true);
     setError('');
 
     try {
-      setResults(await bibleProvider.searchVerses('BSB', query));
-      setSearched(query.trim());
+      setResults(await bibleProvider.searchVerses('BSB', words));
+      setSearched(words.trim());
+      setHistory(addSearch(words));
     } catch (err) {
       setError('Search could not load the Bible. Check your connection and try again.');
     } finally {
@@ -45,7 +47,7 @@ export function SearchScreen({ onNavigate }: SearchScreenProps) {
       </header>
 
       <main className="flex-1 px-6 py-6 flex flex-col items-center">
-        <form onSubmit={handleSearch} className="w-full max-w-md relative mb-8">
+        <form onSubmit={(e: React.FormEvent) => { e.preventDefault(); search(query); }} className="w-full max-w-md relative mb-8">
           <input
             type="text"
             value={query}
@@ -65,6 +67,32 @@ export function SearchScreen({ onNavigate }: SearchScreenProps) {
             </div>
           ) : error ? (
             <div role="alert" className="text-red-700 dark:text-red-400 text-center py-8">{error}</div>
+          ) : !query.trim() && history.length > 0 ? (
+            <section aria-labelledby="recent-searches">
+              <h2 id="recent-searches" className="text-sm font-medium text-slate-600 dark:text-brand-text-muted mb-2">Recent searches</h2>
+              <ul className="divide-y divide-slate-200 dark:divide-slate-800/50">
+                {history.map((words) => (
+                  <li key={words} className="flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => { setQuery(words); search(words); }}
+                      className="flex-1 min-w-0 min-h-12 flex items-center gap-3 text-left text-brand-light-text dark:text-white"
+                    >
+                      <History className="w-5 h-5 flex-shrink-0 text-slate-600 dark:text-brand-text-muted" />
+                      <span className="truncate">{words}</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${words} from recent searches`}
+                      onClick={() => setHistory(removeSearch(words))}
+                      className="w-12 h-12 -mr-3 flex-shrink-0 flex items-center justify-center text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ) : results.verses.length > 0 ? (
             <div className="space-y-4">
               {results.closest && <p className="text-slate-600 dark:text-brand-text-muted">No verse has all of those words. These are the closest.</p>}

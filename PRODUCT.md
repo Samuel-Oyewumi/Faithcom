@@ -48,7 +48,7 @@ Working now:
 - Rain, wind, fire and birds, plus three instrumentals.
 - The listener's own background sounds, kept in their browser. Voice volume is separate from the background.
 - Repeat one verse or the chapter. Confessions can build up, growing more intense with each repeat.
-- Search by remembered words or by place (John 3:16).
+- Search by remembered words or by place (John 3:16). The last 20 searches are kept in the browser and can be deleted one at a time or all at once in Settings.
 - MP3 download at the chosen speed.
 - Confessions: write, edit, delete, favourite, filter, repeat and count for today.
 - Real day streak, confessions said and verses heard, counted in the browser from the day the counter was added.
