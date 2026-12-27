@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { X, Mic, Square, Loader2, Check, RotateCcw, Play, Pause, Lock, ChevronRight, ChevronLeft } from 'lucide-react';
 import { ScreenType } from '../types';
+import { cleanVoice } from '../lib/cleanVoice';
+import { encodeWav } from '../lib/wav';
 
 interface VoiceCloneScreenProps {
   onNavigate: (screen: ScreenType) => void;
@@ -21,44 +23,19 @@ const QUIET_RMS = 0.01; // below this the microphone is effectively hearing noth
 const BAR_SHAPE = [0.45, 0.8, 1, 0.7, 0.45];
 const formatTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** Decode any browser-recorded audio and re-encode it as 16-bit mono PCM WAV. */
-async function blobToWav(blob: Blob): Promise<Blob> {
+/** Decode whatever the browser recorded, clean it, and re-encode it as mono WAV, which Fish Audio accepts. */
+async function tidyRecording(blob: Blob): Promise<{ blob: Blob; knocks: number }> {
   const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
   const ctx = new AudioCtx();
   try {
     const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
-    const { sampleRate, length, numberOfChannels } = audio;
-
-    // Mix down to mono
-    const mono = new Float32Array(length);
-    for (let ch = 0; ch < numberOfChannels; ch++) {
+    const mono = new Float32Array(audio.length);
+    for (let ch = 0; ch < audio.numberOfChannels; ch++) {
       const data = audio.getChannelData(ch);
-      for (let i = 0; i < length; i++) mono[i] += data[i] / numberOfChannels;
+      for (let i = 0; i < mono.length; i++) mono[i] += data[i] / audio.numberOfChannels;
     }
-
-    const buffer = new ArrayBuffer(44 + length * 2);
-    const view = new DataView(buffer);
-    const writeStr = (offset: number, s: string) => {
-      for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
-    };
-    writeStr(0, 'RIFF');
-    view.setUint32(4, 36 + length * 2, true);
-    writeStr(8, 'WAVE');
-    writeStr(12, 'fmt ');
-    view.setUint32(16, 16, true);          // fmt chunk size
-    view.setUint16(20, 1, true);           // PCM
-    view.setUint16(22, 1, true);           // mono
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true); // byte rate
-    view.setUint16(32, 2, true);           // block align
-    view.setUint16(34, 16, true);          // bits per sample
-    writeStr(36, 'data');
-    view.setUint32(40, length * 2, true);
-    for (let i = 0; i < length; i++) {
-      const s = Math.max(-1, Math.min(1, mono[i]));
-      view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-    }
-    return new Blob([buffer], { type: 'audio/wav' });
+    const { samples, knocks } = cleanVoice(mono, audio.sampleRate);
+    return { blob: new Blob([encodeWav([samples], audio.sampleRate)], { type: 'audio/wav' }), knocks };
   } finally {
     ctx.close();
   }
@@ -94,6 +71,8 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
   const [micName, setMicName] = useState('');
   const [isStarting, setIsStarting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [isTidying, setIsTidying] = useState(false);
+  const [knocks, setKnocks] = useState<number[]>(Array(PASSAGES.length).fill(0)); // taken out of each recording
   const stopMeterRef = useRef<(() => boolean) | null>(null); // returns whether a voice was heard
   const discardRef = useRef(false); // reset pressed while recording
   const playWhenReadyRef = useRef(false); // play pressed while recording
@@ -227,7 +206,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
       };
 
       // Runs on the stop button, and also if the microphone is unplugged or turned off.
-      mediaRecorder.onstop = () => {
+      mediaRecorder.onstop = async () => {
         micStream.getTracks().forEach((track) => track.stop());
         const heard = stopMeterRef.current?.() ?? true;
         setIsRecording(false);
@@ -239,10 +218,26 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
           setMessage('Nothing was recorded. Check your microphone and try again.');
           return;
         }
+        // Clean it now rather than when sending, so that Play lets you hear exactly what will be copied
+        let recording: Blob;
+        let removed = 0;
+        setIsTidying(true);
+        try {
+          ({ blob: recording, knocks: removed } = await tidyRecording(audioBlob));
+        } catch (e) {
+          console.error('Could not read the recording:', e);
+          playWhenReadyRef.current = false;
+          if (!leftScreenRef.current) setMessage('Could not read this recording. Please record it again.');
+          return;
+        } finally {
+          setIsTidying(false);
+        }
+        if (discardRef.current) return;
+        setKnocks((prev) => prev.map((k, i) => (i === currentPassage ? removed : k)));
         if (!heard) setMessage('This recording sounds silent. Check your microphone, then press reset and try again.');
         setRecordings(prev => {
           const next = [...prev];
-          next[currentPassage] = audioBlob;
+          next[currentPassage] = recording;
           return next;
         });
       };
@@ -300,8 +295,12 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
         ? heardVoice
           ? 'Recording. Press the red square when you finish.'
           : "We can't hear you. Speak louder or check your microphone."
-        : currentRecording
-          ? 'Recorded. Press play to listen, or reset to try again.'
+        : isTidying
+          ? 'Cleaning your recording…'
+          : currentRecording
+          ? knocks[currentPassage] > 0
+            ? `We removed ${knocks[currentPassage]} ${knocks[currentPassage] === 1 ? 'knock' : 'knocks'}. Press play to check. If you still hear any, reset and try again.`
+            : 'Recorded. Press play to listen, or reset to try again.'
           : 'Press the microphone to start recording.';
   const statusIsProblem = !!message || (isRecording && !heardVoice);
   const allRecorded = recordings.every(r => r !== null);
@@ -315,13 +314,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
     try {
       for (const [index, blob] of recordings.entries()) {
         if (!blob) continue;
-        if (blob.type.includes('mp4')) {
-          // iOS Safari records AAC/MP4, which both providers accept as .m4a
-          formData.append('audios', blob, `voice_sample_${index}.m4a`);
-        } else {
-          // Chrome/Android/desktop record WebM, which Fish Audio doesn't accept: convert to WAV
-          formData.append('audios', await blobToWav(blob), `voice_sample_${index}.wav`);
-        }
+        formData.append('audios', blob, `voice_sample_${index}.wav`);
       }
 
       const endpoint = provider === 'fish' ? '/api/voice/clone-fish' : '/api/voice/clone';
@@ -397,7 +390,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
           Your Voice,<br />Immortalized
         </h2>
         <p className="text-brand-text-muted text-center text-sm mb-8 max-w-sm">
-          Read two short passages aloud. It takes about 30 seconds. Read slowly and calmly in a quiet place, pausing between phrases, the way you want to hear scripture read.
+          Read two short passages aloud. It takes about 30 seconds. Read slowly and calmly in a quiet place, pausing between phrases, the way you want to hear scripture read. Keep your phone or laptop still and your hands off the table: your reading voice copies every sound it hears.
         </p>
         
         {/* Progress indicator */}
@@ -413,7 +406,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
           <div className="w-full flex items-center justify-between mb-6">
             <button 
               onClick={prevPassage} 
-              disabled={currentPassage === 0 || isRecording || isStarting} 
+              disabled={currentPassage === 0 || isRecording || isStarting || isTidying} 
               className="text-brand-text-muted hover:text-brand-light-text dark:hover:text-white disabled:opacity-30 transition-colors p-1"
             >
               <ChevronLeft className="w-5 h-5" />
@@ -421,7 +414,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
             <p className="text-xs font-bold tracking-widest uppercase text-brand-gold">{PASSAGES[currentPassage].title}</p>
             <button 
               onClick={nextPassage} 
-              disabled={currentPassage === PASSAGES.length - 1 || isRecording || isStarting} 
+              disabled={currentPassage === PASSAGES.length - 1 || isRecording || isStarting || isTidying} 
               className="text-brand-text-muted hover:text-brand-light-text dark:hover:text-white disabled:opacity-30 transition-colors p-1"
             >
               <ChevronRight className="w-5 h-5" />
@@ -463,7 +456,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
             
             <button 
               onClick={isRecording ? stopRecording : startRecording}
-              disabled={!!currentRecording || isStarting}
+              disabled={!!currentRecording || isStarting || isTidying}
               aria-label={isRecording ? 'Stop recording' : 'Start recording'}
               className={`w-20 h-20 rounded-full border ${isRecording ? 'border-red-500/50' : 'border-slate-600'} flex items-center justify-center relative group disabled:opacity-50`}
             >

@@ -49,6 +49,9 @@ Working now:
 - The listener's own background sounds, kept in their browser. Voice volume is separate from the background.
 - Repeat one verse or the chapter. Confessions can build up, growing more intense with each repeat.
 - Three Bibles: BSB (default), KJV and WEB. The chosen one is remembered and used for reading, search and the daily verse.
+- Watch: the verse being read is projected over a moving scene that follows the background sound (rain, wind, fire, birdsong; otherwise a night sky). Scenes are drawn in the app, with no video files.
+- Stress a word: up to three words in a verse can be marked for the voice to lean on; remembered per verse.
+- Voice recordings are cleaned before cloning: knocks in the pauses, low rumble and room noise. Knocks on top of a word cannot be removed.
 - Search by remembered words or by place (John 3:16). The last 20 searches are kept in the browser and can be deleted one at a time or all at once in Settings.
 - MP3 download at the chosen speed.
 - Confessions: write, edit, delete, favourite, filter, repeat and count for today.

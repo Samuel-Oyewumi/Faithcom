@@ -27,7 +27,7 @@ export function SettingsScreen({ onNavigate }: SettingsScreenProps) {
           {/* Voice & Playback */}
           <p className="text-[10px] tracking-widest uppercase text-brand-text-muted font-bold mt-4 mb-2 px-4">Voice & Playback</p>
           
-          <button className="w-full bg-brand-light-surface dark:bg-brand-surface shadow-sm dark:shadow-none border border-slate-200 dark:border-slate-800/50 p-4 rounded-xl flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+          <button onClick={() => onNavigate('clone')} className="w-full bg-brand-light-surface dark:bg-brand-surface shadow-sm dark:shadow-none border border-slate-200 dark:border-slate-800/50 p-4 rounded-xl flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
             <div className="flex items-center gap-3">
               <Mic className="text-brand-gold w-5 h-5" />
               <span className="text-brand-light-text dark:text-white font-medium text-sm">Voice re-record</span>
