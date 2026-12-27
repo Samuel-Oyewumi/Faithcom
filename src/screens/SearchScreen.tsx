@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { ChevronLeft, Search, Loader2, BookOpen } from 'lucide-react';
 import { ScreenType } from '../types';
 import { bibleProvider } from '../lib/bibleProvider';
-import { BibleVerse } from '../lib/BibleProviderTypes';
+import { readingHandoff, verseLabel } from '../lib/dailyVerse';
+import type { SearchResult } from '../lib/search';
 
 interface SearchScreenProps {
   onNavigate: (screen: ScreenType, params?: any) => void;
@@ -10,24 +11,23 @@ interface SearchScreenProps {
 
 export function SearchScreen({ onNavigate }: SearchScreenProps) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<BibleVerse[]>([]);
+  const [results, setResults] = useState<SearchResult>({ verses: [], closest: false });
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState('');
-  const [hasSearched, setHasSearched] = useState(false);
+  const [searched, setSearched] = useState(''); // the words the results are for
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!query.trim()) return;
+    if (!query.trim() || isSearching) return;
 
     setIsSearching(true);
     setError('');
-    setHasSearched(true);
 
     try {
-      const verses = await bibleProvider.searchVerses('BSB', query);
-      setResults(verses);
+      setResults(await bibleProvider.searchVerses('BSB', query));
+      setSearched(query.trim());
     } catch (err) {
-      setError('Failed to search. Please try again.');
+      setError('Search could not load the Bible. Check your connection and try again.');
     } finally {
       setIsSearching(false);
     }
@@ -59,29 +59,33 @@ export function SearchScreen({ onNavigate }: SearchScreenProps) {
 
         <div className="w-full max-w-md">
           {isSearching ? (
-            <div className="flex justify-center py-12">
+            <div role="status" className="flex flex-col items-center gap-3 py-12 text-slate-600 dark:text-brand-text-muted">
               <Loader2 className="w-8 h-8 text-brand-gold animate-spin" />
+              <p>Searching the whole Bible</p>
             </div>
           ) : error ? (
-            <div className="text-red-400 text-center py-8">{error}</div>
-          ) : results.length > 0 ? (
+            <div role="alert" className="text-red-700 dark:text-red-400 text-center py-8">{error}</div>
+          ) : results.verses.length > 0 ? (
             <div className="space-y-4">
-              {results.map((verse, index) => (
-                <div 
-                  key={index} 
-                  className="bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 rounded-2xl p-4 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors shadow-sm"
-                  onClick={() => onNavigate('reading')}
+              {results.closest && <p className="text-slate-600 dark:text-brand-text-muted">No verse has all of those words. These are the closest.</p>}
+              {results.verses.map((verse) => (
+                <button
+                  key={verseLabel(verse)}
+                  type="button"
+                  className="w-full text-left bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800/50 rounded-2xl p-4 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors shadow-sm"
+                  onClick={() => { readingHandoff.verse = verse; onNavigate('reading'); }}
                 >
-                  <p className="text-brand-light-text dark:text-white font-serif mb-2 line-clamp-3">{verse.text}</p>
-                </div>
+                  <span className="block text-sm font-medium text-brand-gold-dark dark:text-brand-gold mb-1">{verseLabel(verse)}</span>
+                  <span className="block text-brand-light-text dark:text-white font-serif">{verse.text}</span>
+                </button>
               ))}
             </div>
-          ) : hasSearched ? (
-            <div className="text-brand-text-muted text-center py-8">No results found for "{query}"</div>
+          ) : searched ? (
+            <div className="text-slate-600 dark:text-brand-text-muted text-center py-8">Nothing found for “{searched}”. Try fewer words, or a place such as John 3:16.</div>
           ) : (
             <div className="text-brand-text-muted text-center py-12">
               <BookOpen className="w-12 h-12 text-brand-gold/20 mx-auto mb-4" />
-              <p>Search for a verse, keyword, or topic.</p>
+              <p>Type words you remember, or a place such as John 3:16.</p>
             </div>
           )}
         </div>

@@ -1,3 +1,5 @@
+import type { SearchResult } from './search';
+
 export interface BibleVersion {
   id: string;
   abbreviation: string;
@@ -21,5 +23,5 @@ export interface BibleProvider {
   getVersions(): Promise<BibleVersion[]>;
   getBooks(versionId: string): Promise<BibleBook[]>;
   getChapter(versionId: string, bookId: string, chapter: number): Promise<BibleVerse[]>;
-  searchVerses(versionId: string, query: string): Promise<BibleVerse[]>;
+  searchVerses(versionId: string, query: string): Promise<SearchResult>;
 }

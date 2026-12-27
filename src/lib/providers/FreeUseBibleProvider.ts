@@ -1,11 +1,12 @@
 import { FreeUseBibleApi } from 'free-use-bible-api';
 import { BibleProvider, BibleVersion, BibleBook, BibleVerse } from '../BibleProviderTypes';
 import { splitTitle } from '../verseText';
+import { searchBible, SearchResult, SearchVerse, stemsOf } from '../search';
 
 const api = new FreeUseBibleApi();
 
 export class FreeUseBibleProvider implements BibleProvider {
-  private completeTranslationCache: Record<string, any> = {};
+  private searchIndex: Record<string, SearchVerse[]> = {};
 
   async getVersions(): Promise<BibleVersion[]> {
     return [
@@ -50,35 +51,28 @@ export class FreeUseBibleProvider implements BibleProvider {
     }
   }
 
-  async searchVerses(versionId: string, query: string): Promise<BibleVerse[]> {
+  async searchVerses(versionId: string, query: string): Promise<SearchResult> {
     try {
-      if (!this.completeTranslationCache[versionId]) {
-        this.completeTranslationCache[versionId] = await api.getCompleteTranslation(versionId);
-      }
-      
-      const completeData = this.completeTranslationCache[versionId];
-      const results: BibleVerse[] = [];
-      const lowerQuery = query.toLowerCase();
-      
-      for (const book of completeData.books) {
-        for (const { chapter } of book.chapters) {
-          for (const content of chapter.content) {
-             if (content.type !== 'verse') continue;
-             const { text } = splitTitle(book.id, content.content);
-             if (text.replace(/\s+/g, ' ').toLowerCase().includes(lowerQuery)) {
-               results.push({
-                 number: content.number,
-                 text: `${book.name} ${chapter.number}:${content.number} - ${text}`
-               });
-               if (results.length > 50) return results; // Limit to 50 results
-             }
-          }
-        }
-      }
-      return results;
+      this.searchIndex[versionId] ??= await this.loadSearchIndex(versionId);
+      return searchBible(this.searchIndex[versionId], query);
     } catch (err) {
       console.error('Search failed', err);
       throw new Error('Failed to search verses');
     }
+  }
+
+  private async loadSearchIndex(versionId: string): Promise<SearchVerse[]> {
+    const complete: any = await api.getCompleteTranslation(versionId);
+    const index: SearchVerse[] = [];
+    for (const book of complete.books) {
+      for (const { chapter } of book.chapters) {
+        for (const content of chapter.content) {
+          if (content.type !== 'verse') continue;
+          const { text } = splitTitle(book.id, content.content);
+          if (text) index.push({ bookId: book.id, book: book.name, chapter: chapter.number, verse: content.number, text, stems: stemsOf(text) });
+        }
+      }
+    }
+    return index;
   }
 }
