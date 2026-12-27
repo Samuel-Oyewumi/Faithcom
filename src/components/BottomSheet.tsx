@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { useBack } from '../lib/back';
 
 interface BottomSheetProps {
   title: string;
@@ -8,6 +9,7 @@ interface BottomSheetProps {
 
 /** Settings that slide up over the page and go away again with Done, a tap outside, or Escape. */
 export function BottomSheet({ title, onClose, children }: BottomSheetProps) {
+  useBack(true, onClose);
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40" onClick={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div

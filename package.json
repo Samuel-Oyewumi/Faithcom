@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/wav.test.ts src/lib/mp3.test.ts src/lib/voiceStyle.test.ts src/lib/confessionsStore.test.ts src/lib/activity.test.ts src/lib/dailyVerse.test.ts src/lib/verseText.test.ts src/lib/chapters.test.ts src/lib/search.test.ts src/lib/stretch.test.ts src/lib/searchHistory.test.ts src/lib/scenes.test.ts src/lib/stress.test.ts src/lib/cleanVoice.test.ts src/lib/offline.test.ts src/lib/queue.test.ts"
+    "test": "tsx --test src/lib/wav.test.ts src/lib/mp3.test.ts src/lib/voiceStyle.test.ts src/lib/confessionsStore.test.ts src/lib/activity.test.ts src/lib/dailyVerse.test.ts src/lib/verseText.test.ts src/lib/chapters.test.ts src/lib/search.test.ts src/lib/stretch.test.ts src/lib/searchHistory.test.ts src/lib/scenes.test.ts src/lib/stress.test.ts src/lib/cleanVoice.test.ts src/lib/offline.test.ts src/lib/queue.test.ts src/lib/back.test.ts src/lib/stories.test.ts"
   },
   "dependencies": {
     "@capacitor/android": "9.2.1",

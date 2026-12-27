@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Loader2, Music, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
 import { Picture } from '../lib/scenes';
 import { MovingScene } from './MovingScene';
+import { useBack } from '../lib/back';
 
 const HIDE_AFTER_MS = 4000;
 
@@ -30,6 +31,7 @@ export function WatchView({ picture, place, text, isPlaying, isPreparing, onTogg
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => closeRef.current?.focus(), []);
+  useBack(true, showSounds ? () => setShowSounds(false) : onClose);
 
   // While it reads, leave only the scripture and the scene
   useEffect(() => {

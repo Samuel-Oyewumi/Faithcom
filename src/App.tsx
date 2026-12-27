@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ScreenType } from './types';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { SignInScreen } from './screens/SignInScreen';
@@ -18,23 +18,40 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { BottomNav } from './components/BottomNav';
+import { closeLast, visit } from './lib/back';
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<ScreenType>('welcome');
+  const pages = useRef<ScreenType[]>(['welcome']); // the way back from this page
+
+  // The phone's back button: an open panel closes first, then the previous page, then the app
+  useEffect(() => {
+    window.faithcomBack = () => {
+      if (closeLast()) return true;
+      const now = pages.current[pages.current.length - 1];
+      const previous = pages.current[pages.current.length - 2] ?? (localStorage.getItem('faithcom-user-name') && now !== 'home' ? 'home' : undefined);
+      if (!previous) return false;
+      navigateTo(previous);
+      return true;
+    };
+    return () => { delete window.faithcomBack; };
+  }, []);
 
   useEffect(() => {
     const name = localStorage.getItem('faithcom-user-name');
     if (name) {
       const voiceId = localStorage.getItem('faithcom-voice-id') || localStorage.getItem('faithcom-fish-voice-id');
       if (voiceId) {
-        setCurrentScreen('home');
+        navigateTo('home');
       } else {
-        setCurrentScreen('clone');
+        pages.current = [];
+        navigateTo('clone');
       }
     }
   }, []);
 
   const navigateTo = (screen: ScreenType) => {
+    pages.current = visit(pages.current, screen);
     setCurrentScreen(screen);
     window.scrollTo(0, 0);
   };

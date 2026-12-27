@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
 import { BibleBook } from '../lib/BibleProviderTypes';
+import { useBack } from '../lib/back';
 
 interface BookPickerProps {
   books: BibleBook[];
@@ -14,6 +15,7 @@ interface BookPickerProps {
 export function BookPicker({ books, bookId, chapter, onPick, onClose }: BookPickerProps) {
   const [book, setBook] = useState<BibleBook | null>(null);
   const currentRef = useRef<HTMLButtonElement>(null);
+  useBack(true, book ? () => setBook(null) : onClose);
 
   useEffect(() => {
     if (!book) currentRef.current?.scrollIntoView({ block: 'center' });

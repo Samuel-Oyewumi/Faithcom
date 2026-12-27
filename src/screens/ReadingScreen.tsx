@@ -11,6 +11,8 @@ import { BottomSheet } from '../components/BottomSheet';
 import { WatchView } from '../components/WatchView';
 import { BookPicker } from '../components/BookPicker';
 import { pictureFor } from '../lib/scenes';
+import { useBack } from '../lib/back';
+import { storyAt } from '../lib/stories';
 import { loadStress, MAX_STRESSED, saveStress, toggleWord } from '../lib/stress';
 import { asVoiceStyle, VoiceStyle } from '../lib/voiceStyle';
 import { addActivity } from '../lib/activity';
@@ -32,6 +34,9 @@ const estimateDuration = (text: string) => Math.max(1.5, text.split(/\s+/).lengt
 interface ReadingScreenProps {
   onNavigate: (screen: ScreenType) => void;
 }
+
+const STORY_PICTURES = import.meta.glob<string>('../pictures/*/*.jpg', { eager: true, query: '?url', import: 'default' });
+const storyPicture = (book: string, chapter: number, verse: number) => STORY_PICTURES[`../pictures/${book.toLowerCase()}/${storyAt(book, chapter, verse)}.jpg`];
 
 interface Segment {
   text: string;
@@ -119,6 +124,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   const [error, setError] = useState('');
   
   const [showVersionPicker, setShowVersionPicker] = useState(false);
+  useBack(showVersionPicker, () => setShowVersionPicker(false));
   const [showBookPicker, setShowBookPicker] = useState(false);
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [showNotesModal, setShowNotesModal] = useState(false);
@@ -166,6 +172,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     setShowNotesModal(false);
   };
 
+  useBack(showNotesModal, () => setShowNotesModal(false));
   const containerRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLParagraphElement>(null);
 
@@ -615,7 +622,10 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
 
   // Render the whole chapter in the user's voice with the chosen background, as an MP3 file.
   // Not on currentChapter: while the next chapter loads, the picture stays until its words are here
-  const picture = useMemo(() => pictureFor(mixSettings.ambience, currentChapter, currentIndex, verses), [mixSettings.ambience, currentIndex, verses]);
+  const picture = useMemo(() => {
+    const verse = verses[currentIndex]?.number ?? 1;
+    return pictureFor(mixSettings.ambience, currentChapter, currentIndex, verses, currentBook && storyPicture(currentBook.id, currentChapter, verse));
+  }, [mixSettings.ambience, currentIndex, verses]);
 
   const handleDownloadMix = async () => {
     if (isLoading || verses.length === 0 || downloadStatus !== null) return;

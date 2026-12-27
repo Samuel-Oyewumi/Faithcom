@@ -1,5 +1,6 @@
 import { isApp } from '../lib/api'; // saving a file from the phone app is not built yet
 import { isPro } from '../lib/plan';
+import { useBack } from '../lib/back';
 import { useEffect, useRef, useState } from 'react';
 import { AudioLines, ChevronDown, CloudRain, Download, Heart, Loader2, Lock, LucideIcon, Minus, Moon, Pause, Pencil, Play, Plus, Repeat, SkipBack, SkipForward, Trash2 } from 'lucide-react';
 import { AMBIENCE_BEDS, MUSIC_BEDS } from '../lib/audioMix';
@@ -54,6 +55,7 @@ function RepeatProgress({ player }: { player: ConfessionPlayerState }) {
 export function ConfessionPlayer({ player, confession, favourite, onFavourite, onPrevious, onNext, onClose, onEdit, onDelete, onRecordVoice, onUpgrade }: ConfessionPlayerProps) {
   const { phase, playing, problem, done, repeatCount, untilStopped, myTurn, pauseSeconds, mix, sleepSeconds, downloadStatus } = player;
   const [tool, setTool] = useState<Tool | null>(null);
+  useBack(true, tool ? () => setTool(null) : onClose);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;

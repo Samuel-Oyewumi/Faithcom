@@ -84,9 +84,13 @@ function photoFor(ambience: string, chapter: number, verseIndex: number, verses:
   return usable[at];
 }
 
-/** The picture for a verse: a photograph, and the drawn scene to use if that cannot be loaded. The fire is always drawn. */
-export function pictureFor(ambience: string, chapter: number, verseIndex: number, verses: { text: string }[] = []): Picture {
+/**
+ * The picture for a verse: its story picture if there is one, or else a photograph, with the drawn scene
+ * to use if that cannot be loaded. The fire is always drawn.
+ */
+export function pictureFor(ambience: string, chapter: number, verseIndex: number, verses: { text: string }[] = [], story?: string): Picture {
   const drawn = drawnFor(ambience, chapter, verseIndex);
+  if (story) return { ...drawn, photo: { url: story, words: /$^/, shape: TALL, sky: 1 } }; // it has its own weather
   if (ambience === 'fire') return drawn;
   const photo = photoFor(ambience, chapter, verseIndex, verses);
   return { ...drawn, photo, weather: !photo.indoors && (ambience === 'rain' || ambience === 'wind') ? ambience : undefined };
