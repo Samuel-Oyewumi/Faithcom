@@ -580,7 +580,8 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
             title="Choose a book and chapter"
             className="flex items-center gap-1.5 min-h-11 max-w-full text-xl font-serif text-brand-light-text dark:text-white"
           >
-            <span className="truncate">{currentBook ? `${currentBook.name} ${currentChapter}` : 'Psalm 23'}</span>
+            <span className="truncate">{currentBook ? currentBook.name : 'Psalm'}</span>
+            <span>{currentChapter}</span>
             <ChevronDown className="w-4 h-4 shrink-0 text-brand-gold" />
           </button>
         </h1>
