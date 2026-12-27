@@ -3,6 +3,7 @@ import { unlockAudioElement, isUnlockClip } from './audioUnlock';
 import { backgroundPlayer, buildMixMp3, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from './audioMix';
 import { asVoiceStyle, buildUpDelivery, Delivery, VoiceStyle } from './voiceStyle';
 import { addActivity } from './activity';
+import { getVoiceAudio } from './offline';
 import { addSaidToday, Confession, confessionName, getSaidToday } from './confessionsStore';
 
 /** speaking = the voice; waiting = the quiet between repeats (or the listener's turn). */
@@ -37,16 +38,13 @@ function getAudio(c: Confession, style: Delivery): Promise<string> {
   return request;
 }
 
-async function generate(c: Confession, style: Delivery): Promise<string> {
+function generate(c: Confession, style: Delivery): Promise<string> {
   const { voiceId, endpoint } = getVoice();
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ voiceId, text: c.text, contentId: c.id, style }),
-  });
-  if (!res.ok) throw new Error('Failed to generate TTS');
-  return (await res.json()).audioBase64 as string;
+  return getVoiceAudio({ endpoint, voiceId, text: c.text, contentId: c.id, style });
 }
+
+/** After the saved recordings are deleted, so that the next play saves again. */
+export const forgetConfessionAudio = () => audioCache.clear();
 
 const lengthOf = (src: string) =>
   new Promise<number>((resolve, reject) => {

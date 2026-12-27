@@ -4,7 +4,7 @@
 
 ## Platform
 
-web
+web now; it is going to be a phone app (Android first, then iPhone), so it must work well on a phone and offline
 
 ## Users
 
@@ -49,10 +49,12 @@ Working now:
 - The listener's own background sounds, kept in their browser. Voice volume is separate from the background.
 - Repeat one verse or the chapter. Confessions can build up, growing more intense with each repeat.
 - Three Bibles: BSB (default), KJV and WEB. The chosen one is remembered and used for reading, search and the daily verse.
-- Watch: the verse being read is projected over a moving scene that follows the background sound (rain, wind, fire, birdsong; otherwise a night sky). Scenes are drawn in the app, with no video files.
+- Watch: the verse being read is projected over a moving picture that changes every two verses. A background sound keeps its own scene (rain, wind, fire, birdsong) and only the landscape changes; without one, all the scenes take turns. Scenes are drawn in the app, with no video files.
+- A reading starts by saying where it is from ("Romans chapter 6", "Psalm 23"), once, in the listener's voice. Tapping a later verse goes straight to it.
 - Stress a word: up to three words in a verse can be marked for the voice to lean on; remembered per verse.
 - Voice recordings are cleaned before cloning: knocks in the pauses, low rumble and room noise. Knocks on top of a word cannot be removed.
 - Search by remembered words or by place (John 3:16). The last 20 searches are kept in the browser and can be deleted one at a time or all at once in Settings.
+- Offline: every verse or confession heard is kept on the device, and Save for offline keeps a whole chapter in the chosen voice style. Opened chapters are kept too, and the whole Bible after its first search. Settings shows the space used and can delete the recordings. Making a new recording needs the internet.
 - MP3 download at the chosen speed.
 - Confessions: write, edit, delete, favourite, filter, repeat and count for today.
 - Real day streak, confessions said and verses heard, counted in the browser from the day the counter was added.

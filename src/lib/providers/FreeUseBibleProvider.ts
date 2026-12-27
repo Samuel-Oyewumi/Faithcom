@@ -2,9 +2,13 @@ import { FreeUseBibleApi } from 'free-use-bible-api';
 import { BibleProvider, BibleVersion, BibleBook, BibleVerse } from '../BibleProviderTypes';
 import { splitTitle, verseText } from '../verseText';
 import { BIBLE_VERSIONS } from '../bibleVersion';
+import { savedText } from '../offline';
 import { searchBible, SearchResult, SearchVerse, stemsOf } from '../search';
 
 const api = new FreeUseBibleApi();
+
+// Part of the name of everything saved. Raise it when the text is prepared differently, so old copies are not used.
+const SAVED = 'v1';
 
 // So that a place reads "Psalm 23" in every Bible
 const bookName = (name: string) => (name === 'Psalms' ? 'Psalm' : name);
@@ -16,7 +20,15 @@ export class FreeUseBibleProvider implements BibleProvider {
     return BIBLE_VERSIONS;
   }
 
-  async getBooks(versionId: string): Promise<BibleBook[]> {
+  getBooks(versionId: string): Promise<BibleBook[]> {
+    return savedText(`${SAVED}|books|${versionId}`, () => this.loadBooks(versionId));
+  }
+
+  getChapter(versionId: string, bookId: string, chapter: number): Promise<BibleVerse[]> {
+    return savedText(`${SAVED}|${versionId}|${bookId}|${chapter}`, () => this.loadChapter(versionId, bookId, chapter));
+  }
+
+  private async loadBooks(versionId: string): Promise<BibleBook[]> {
     try {
       const res = await api.getTranslationBooks(versionId);
       
@@ -31,7 +43,7 @@ export class FreeUseBibleProvider implements BibleProvider {
     }
   }
 
-  async getChapter(versionId: string, bookId: string, chapter: number): Promise<BibleVerse[]> {
+  private async loadChapter(versionId: string, bookId: string, chapter: number): Promise<BibleVerse[]> {
     try {
       const res = await api.getTranslationBookChapter(versionId, bookId, chapter);
       
@@ -61,7 +73,7 @@ export class FreeUseBibleProvider implements BibleProvider {
 
   async searchVerses(versionId: string, query: string): Promise<SearchResult> {
     try {
-      this.searchIndex[versionId] ??= await this.loadSearchIndex(versionId);
+      this.searchIndex[versionId] ??= (await savedText(`${SAVED}|whole|${versionId}`, () => this.loadWholeBible(versionId))).map((v) => ({ ...v, stems: stemsOf(v.text) }));
       return searchBible(this.searchIndex[versionId], query);
     } catch (err) {
       console.error('Search failed', err);
@@ -69,15 +81,15 @@ export class FreeUseBibleProvider implements BibleProvider {
     }
   }
 
-  private async loadSearchIndex(versionId: string): Promise<SearchVerse[]> {
+  private async loadWholeBible(versionId: string): Promise<Omit<SearchVerse, 'stems'>[]> {
     const complete: any = await api.getCompleteTranslation(versionId);
-    const index: SearchVerse[] = [];
+    const index: Omit<SearchVerse, 'stems'>[] = [];
     for (const book of complete.books) {
       for (const { chapter } of book.chapters) {
         for (const content of chapter.content) {
           if (content.type !== 'verse') continue;
           const { text } = splitTitle(book.id, content.content);
-          if (text) index.push({ bookId: book.id, book: bookName(book.name), chapter: chapter.number, verse: content.number, text, stems: stemsOf(text) });
+          if (text) index.push({ bookId: book.id, book: bookName(book.name), chapter: chapter.number, verse: content.number, text });
         }
       }
     }

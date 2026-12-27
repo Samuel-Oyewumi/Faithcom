@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Loader2, Music, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
-import { Scene } from '../lib/scenes';
+import { Picture } from '../lib/scenes';
 import { MovingScene } from './MovingScene';
 
 const HIDE_AFTER_MS = 4000;
@@ -10,7 +10,7 @@ const sizeFor = (length: number) =>
   length < 90 ? 'text-3xl sm:text-5xl' : length < 190 ? 'text-2xl sm:text-4xl' : length < 330 ? 'text-xl sm:text-3xl' : 'text-lg sm:text-2xl';
 
 interface WatchViewProps {
-  scene: Scene;
+  picture: Picture;
   place: string;
   text: string;
   isPlaying: boolean;
@@ -22,8 +22,8 @@ interface WatchViewProps {
   sounds: ReactNode;
 }
 
-/** The verse being read, projected over a moving scene that follows the background sound. */
-export function WatchView({ scene, place, text, isPlaying, isPreparing, onToggle, onPrevious, onNext, onClose, sounds }: WatchViewProps) {
+/** The verse being read, projected over moving scenes that change as the reading goes on. */
+export function WatchView({ picture, place, text, isPlaying, isPreparing, onToggle, onPrevious, onNext, onClose, sounds }: WatchViewProps) {
   const [awake, setAwake] = useState(0); // changes on every touch, which starts the hiding again
   const [hidden, setHidden] = useState(false);
   const [showSounds, setShowSounds] = useState(false);
@@ -80,7 +80,7 @@ export function WatchView({ scene, place, text, isPlaying, isPreparing, onToggle
       }}
       className={`dark fixed inset-0 z-40 overflow-hidden bg-[#0b0e1a] text-white flex flex-col ${hidden ? 'cursor-none' : ''}`}
     >
-      <MovingScene scene={scene} />
+      <MovingScene picture={picture} />
       {/* Darkens the scene behind the words so they stay easy to read */}
       <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_100%_34%_at_50%_46%,rgba(5,7,16,0.6),rgba(5,7,16,0.42)_50%,rgba(5,7,16,0.08))]" />
 

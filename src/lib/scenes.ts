@@ -3,10 +3,24 @@
 
 export type Scene = 'night' | 'rain' | 'wind' | 'fire' | 'dawn';
 
-/** The scene that belongs to the background sound; a starry night when there is none for it. */
-export function sceneFor(ambience: string): Scene {
-  if (ambience === 'rain' || ambience === 'wind' || ambience === 'fire') return ambience;
-  return ambience === 'birds' ? 'dawn' : 'night';
+const EVERY: Scene[] = ['night', 'dawn', 'wind', 'rain', 'fire'];
+const VERSES_EACH = 2; // long enough to settle into a picture, short enough that it does not stand still
+
+export interface Picture {
+  scene: Scene;
+  /** Which of the many landscapes this scene can draw. */
+  view: number;
+}
+
+/**
+ * The picture for a verse. A background sound keeps its own scene and only the landscape changes;
+ * without one, the scenes follow each other.
+ */
+export function pictureFor(ambience: string, chapter: number, verseIndex: number): Picture {
+  const view = chapter + Math.floor(verseIndex / VERSES_EACH);
+  if (ambience === 'rain' || ambience === 'wind' || ambience === 'fire') return { scene: ambience, view };
+  if (ambience === 'birds') return { scene: 'dawn', view };
+  return { scene: EVERY[view % EVERY.length], view };
 }
 
 export const VERTEX = 'attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }';
@@ -14,10 +28,11 @@ export const VERTEX = 'attribute vec2 a; void main() { gl_Position = vec4(a, 0.0
 // uv runs 0..1 from the bottom left; p has the same height but keeps shapes round on any screen
 const COMMON = `
 precision highp float;
-uniform vec2 uSize; uniform float uTime; uniform float uFade;
+uniform vec2 uSize; uniform float uTime; uniform float uFade; uniform float uView;
 float h1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float ns(vec2 p) {
+  p += uView * 17.3; // other hills, clouds and flames for every view
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y);
 }
@@ -28,7 +43,8 @@ float below(float edge, float y) { return smoothstep(0.0, 0.004, edge - y); }
 const MAIN = `
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize;
-  vec3 c = scene(uv, vec2((uv.x - 0.5) * uSize.x / uSize.y, uv.y));
+  float side = mod(uView, 2.0) < 0.5 ? 1.0 : -1.0; // the moon or lamp changes sides
+  vec3 c = scene(uv, vec2((uv.x - 0.5) * side * uSize.x / uSize.y, uv.y));
   c += (h2(gl_FragCoord.xy) - 0.5) / 170.0; // fine grain, so dark skies do not show bands
   gl_FragColor = vec4(c * uFade, 1.0);
 }`;
@@ -38,7 +54,7 @@ const BODY: Record<Scene, string> = {
 vec3 scene(vec2 uv, vec2 p) {
   vec3 c = mix(vec3(0.11, 0.12, 0.26), vec3(0.015, 0.02, 0.07), smoothstep(0.1, 0.9, uv.y));
   float q = (p.x * 0.8 + uv.y - 0.7) * 2.4;
-  float m = fbm(p * 3.0 + vec2(uTime * 0.012, uTime * 0.004));
+  float m = fbm(p * 3.0 + vec2(uTime * 0.035, uTime * 0.012));
   c += vec3(0.24, 0.19, 0.40) * exp(-q * q) * m * m * 1.6;
   for (int l = 0; l < 2; l++) {
     float k = float(l);
@@ -48,11 +64,15 @@ vec3 scene(vec2 uv, vec2 p) {
     float glow = 1.0 - smoothstep(0.0, 0.13, length(fract(g) - 0.5 - o));
     c += vec3(0.95, 0.93, 1.0) * glow * step(0.8, r) * (r - 0.75) * 4.0 * (0.6 + 0.4 * sin(uTime * (0.4 + r * 1.6) + r * 60.0));
   }
+  float turn = floor(uTime / 8.0), secs = mod(uTime, 8.0); // a shooting star every eight seconds
+  vec2 dir = vec2(-0.942, -0.335), rel = p - vec2(h1(turn) * 0.5 - 0.05, 0.70 + 0.2 * h1(turn + 5.0)) - dir * secs * 0.5;
+  float tail = -dot(rel, dir), off = abs(dot(rel, vec2(-dir.y, dir.x)));
+  c += vec3(0.95, 0.95, 1.0) * smoothstep(0.0, 0.008, tail) * (1.0 - smoothstep(0.0, 0.15, tail)) * (1.0 - smoothstep(0.0, 0.003, off)) * (1.0 - smoothstep(0.5, 1.1, secs));
   float d = length(p - vec2(0.12, 0.82));
   c += vec3(0.55, 0.55, 0.70) * exp(-d * 9.0) * 0.45;
   c = mix(c, vec3(0.93, 0.91, 0.84) * (0.86 + 0.14 * ns(p * 60.0)), 1.0 - smoothstep(0.030, 0.034, d));
   c = mix(c, vec3(0.055, 0.06, 0.14), below(0.17 + 0.16 * fbm(vec2(p.x * 2.4, 3.0)), uv.y));
-  c += vec3(0.10, 0.11, 0.20) * exp(-abs(uv.y - 0.19) * 22.0) * fbm(vec2(p.x * 2.0 - uTime * 0.03, uv.y * 7.0));
+  c += vec3(0.10, 0.11, 0.20) * exp(-abs(uv.y - 0.19) * 22.0) * fbm(vec2(p.x * 2.0 - uTime * 0.09, uv.y * 7.0)) * 1.5;
   return mix(c, vec3(0.015, 0.018, 0.05), below(0.06 + 0.15 * fbm(vec2(p.x * 3.2 + 7.0, 1.0)), uv.y));
 }`,
   rain: `

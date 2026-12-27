@@ -1,15 +1,52 @@
-import { useState } from 'react';
-import { ChevronLeft, LogOut, Settings as SettingsIcon, Mic, Shield, PlayCircle, Bell, UserCircle, History } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ChevronLeft, LogOut, Settings as SettingsIcon, Mic, Shield, PlayCircle, Bell, UserCircle, History, CircleArrowDown } from 'lucide-react';
 import { ScreenType } from '../types';
 import { clearSearchHistory, getSearchHistory } from '../lib/searchHistory';
+import { clearSavedVoice, savedVoiceSize } from '../lib/offline';
+import { forgetConfessionAudio } from '../lib/useConfessionPlayer';
 
 interface SettingsScreenProps {
   onNavigate: (screen: ScreenType) => void;
 }
 
+interface StoredRowProps {
+  icon: ReactNode;
+  label: string;
+  detail: string;
+  canClear: boolean;
+  question: string;
+  onClear: () => void;
+}
+
+/** Something kept on this device, with a way to delete it that asks first. */
+function StoredRow({ icon, label, detail, canClear, question, onClear }: StoredRowProps) {
+  const [asking, setAsking] = useState(false);
+  const button = 'min-h-11 px-3 text-sm font-medium';
+  return (
+    <div className="bg-brand-light-surface dark:bg-brand-surface shadow-sm dark:shadow-none border border-slate-200 dark:border-slate-800/50 p-4 rounded-xl flex items-center justify-between gap-3">
+      <div className="flex items-center gap-3">
+        {icon}
+        <div role="status">
+          <p className="text-brand-light-text dark:text-white font-medium text-sm">{asking ? question : label}</p>
+          <p className="text-slate-600 dark:text-brand-text-muted text-sm">{detail}</p>
+        </div>
+      </div>
+      {asking ? (
+        <div className="flex gap-1 -my-2 -mr-2">
+          <button type="button" onClick={() => setAsking(false)} className={`${button} text-brand-light-text dark:text-white`}>Keep</button>
+          <button type="button" onClick={() => { onClear(); setAsking(false); }} className={`${button} text-red-700 dark:text-red-400`}>Delete</button>
+        </div>
+      ) : canClear && (
+        <button type="button" aria-label={`Clear ${label.toLowerCase()}`} onClick={() => setAsking(true)} className={`${button} -my-2 -mr-2 text-brand-light-text dark:text-white`}>Clear</button>
+      )}
+    </div>
+  );
+}
+
 export function SettingsScreen({ onNavigate }: SettingsScreenProps) {
   const [searchCount, setSearchCount] = useState(() => getSearchHistory().length);
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [saved, setSaved] = useState({ count: 0, bytes: 0 });
+  useEffect(() => { savedVoiceSize().then(setSaved).catch((e) => console.error('Could not check what is saved', e)); }, []);
 
   return (
     <div className="min-h-screen bg-brand-light-bg dark:bg-brand-bg flex flex-col pb-24">
@@ -84,25 +121,23 @@ export function SettingsScreen({ onNavigate }: SettingsScreenProps) {
             <ChevronLeft className="w-4 h-4 text-brand-text-muted rotate-180" />
           </button>
 
-          <div className="bg-brand-light-surface dark:bg-brand-surface shadow-sm dark:shadow-none border border-slate-200 dark:border-slate-800/50 p-4 rounded-xl flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <History className="text-brand-gold w-5 h-5 flex-shrink-0" />
-              <div role="status">
-                <p className="text-brand-light-text dark:text-white font-medium text-sm">{confirmClear ? 'Delete all of them?' : 'Search history'}</p>
-                <p className="text-slate-600 dark:text-brand-text-muted text-sm">
-                  {searchCount === 0 ? 'Nothing saved' : `${searchCount} ${searchCount === 1 ? 'search' : 'searches'} saved`}
-                </p>
-              </div>
-            </div>
-            {confirmClear ? (
-              <div className="flex gap-1 -my-2 -mr-2">
-                <button type="button" onClick={() => setConfirmClear(false)} className="min-h-11 px-3 text-sm font-medium text-brand-light-text dark:text-white">Keep</button>
-                <button type="button" onClick={() => { clearSearchHistory(); setSearchCount(0); setConfirmClear(false); }} className="min-h-11 px-3 text-sm font-medium text-red-700 dark:text-red-400">Delete</button>
-              </div>
-            ) : searchCount > 0 && (
-              <button type="button" onClick={() => setConfirmClear(true)} className="min-h-11 -my-2 -mr-2 px-3 text-sm font-medium text-brand-light-text dark:text-white">Clear</button>
-            )}
-          </div>
+          <StoredRow
+            icon={<History className="text-brand-gold w-5 h-5 flex-shrink-0" />}
+            label="Search history"
+            detail={searchCount === 0 ? 'Nothing saved' : `${searchCount} ${searchCount === 1 ? 'search' : 'searches'} saved`}
+            canClear={searchCount > 0}
+            question="Delete all of them?"
+            onClear={() => { clearSearchHistory(); setSearchCount(0); }}
+          />
+
+          <StoredRow
+            icon={<CircleArrowDown className="text-brand-gold w-5 h-5 flex-shrink-0" />}
+            label="Saved for offline"
+            detail={saved.count === 0 ? 'Nothing saved' : `${saved.count} ${saved.count === 1 ? 'recording' : 'recordings'}, ${(saved.bytes / 1024 / 1024).toFixed(1)}\u00a0MB`}
+            canClear={saved.count > 0}
+            question="Delete recordings?"
+            onClear={() => clearSavedVoice().then(() => { forgetConfessionAudio(); setSaved({ count: 0, bytes: 0 }); }).catch((e) => { console.error(e); alert('They could not be deleted. Please try again.'); })}
+          />
 
           {/* Sign Out */}
           <button className="w-full mt-8 p-4 rounded-xl flex items-center justify-center gap-2 text-brand-text-muted hover:text-brand-light-text dark:text-white transition-colors">

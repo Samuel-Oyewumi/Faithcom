@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { fragmentFor, Scene, VERTEX } from '../lib/scenes';
+import { fragmentFor, Picture, Scene, VERTEX } from '../lib/scenes';
 
 const FRAME_MS = 1000 / 30;
 const MAX_PIXELS = 420_000; // soft scenes look the same drawn small, and phones stay cool
@@ -23,14 +23,14 @@ function build(gl: WebGLRenderingContext, scene: Scene) {
   gl.enableVertexAttribArray(at);
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
   const uniform = (name: string) => gl.getUniformLocation(program, name);
-  return { program, size: uniform('uSize'), time: uniform('uTime'), fade: uniform('uFade') };
+  return { program, size: uniform('uSize'), time: uniform('uTime'), fade: uniform('uFade'), view: uniform('uView') };
 }
 
 /** Fills its parent with a moving scene. Without WebGL the parent's own background shows. */
-export function MovingScene({ scene }: { scene: Scene }) {
+export function MovingScene({ picture }: { picture: Picture }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const wanted = useRef(scene);
-  wanted.current = scene;
+  const wanted = useRef(picture);
+  wanted.current = picture;
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -41,17 +41,19 @@ export function MovingScene({ scene }: { scene: Scene }) {
     }
     const still = matchMedia('(prefers-reduced-motion: reduce)');
     let shown = wanted.current;
-    let view: ReturnType<typeof build>;
+    let drawn: ReturnType<typeof build>;
     let fade = 0;
     let last = performance.now();
     let frame = 0;
     let pixels = MAX_PIXELS;
     let average = FRAME_MS;
 
+    const isShown = () => shown.scene === wanted.current.scene && shown.view === wanted.current.view;
+
     const setUp = () => {
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      view = build(gl, shown);
+      drawn = build(gl, shown.scene);
     };
 
     const draw = (now: number) => {
@@ -75,16 +77,19 @@ export function MovingScene({ scene }: { scene: Scene }) {
         canvas.height = height;
         gl.viewport(0, 0, width, height);
       }
-      // Another sound was chosen: fade this scene out, then the new one in
-      fade = Math.max(0, Math.min(1, fade + (shown === wanted.current ? step : -step)));
-      if (fade === 0 && shown !== wanted.current) {
-        gl.deleteProgram(view.program);
+      // Another picture is due: fade this one out, then the new one in
+      fade = Math.max(0, Math.min(1, fade + (isShown() ? step : -step)));
+      if (fade === 0 && !isShown()) {
+        if (shown.scene !== wanted.current.scene) {
+          gl.deleteProgram(drawn.program);
+          drawn = build(gl, wanted.current.scene);
+        }
         shown = wanted.current;
-        view = build(gl, shown);
       }
-      gl.uniform2f(view.size, width, height);
-      gl.uniform1f(view.time, still.matches ? 20 : (now / 1000) % 3600);
-      gl.uniform1f(view.fade, fade);
+      gl.uniform2f(drawn.size, width, height);
+      gl.uniform1f(drawn.time, still.matches ? 20 : (now / 1000) % 3600);
+      gl.uniform1f(drawn.fade, fade);
+      gl.uniform1f(drawn.view, shown.view % 60);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
@@ -97,9 +102,9 @@ export function MovingScene({ scene }: { scene: Scene }) {
       cancelAnimationFrame(frame);
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', setUp);
-      gl.deleteProgram(view.program);
+      gl.deleteProgram(drawn.program);
     };
   }, []);
 
-  return <canvas ref={canvasRef} data-scene={scene} aria-hidden="true" className="absolute inset-0 w-full h-full" />;
+  return <canvas ref={canvasRef} data-scene={picture.scene} data-view={picture.view} aria-hidden="true" className="absolute inset-0 w-full h-full" />;
 }

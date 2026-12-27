@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect, useRef, useMemo } from 'react';
-import { ChevronLeft, ChevronDown, Bookmark, Play, Pause, SkipBack, SkipForward, Music, PenTool, Repeat, Repeat1, BookOpen, MonitorPlay, Highlighter, Loader2, X, Moon, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronDown, Bookmark, Play, Pause, SkipBack, SkipForward, Music, PenTool, Repeat, Repeat1, BookOpen, MonitorPlay, Highlighter, Loader2, X, Moon, SlidersHorizontal, CircleArrowDown, CircleCheck } from 'lucide-react';
 import { ScreenType } from '../types';
 import { bibleProvider } from '../lib/bibleProvider';
 import { BibleVersion, BibleBook, BibleVerse } from '../lib/BibleProviderTypes';
@@ -10,18 +10,21 @@ import { VoiceControls } from '../components/VoiceControls';
 import { BottomSheet } from '../components/BottomSheet';
 import { WatchView } from '../components/WatchView';
 import { BookPicker } from '../components/BookPicker';
-import { sceneFor } from '../lib/scenes';
+import { pictureFor } from '../lib/scenes';
 import { loadStress, MAX_STRESSED, saveStress, toggleWord } from '../lib/stress';
 import { asVoiceStyle, VoiceStyle } from '../lib/voiceStyle';
 import { addActivity } from '../lib/activity';
 import { readingHandoff } from '../lib/dailyVerse';
-import { neighbourChapter } from '../lib/chapters';
+import { neighbourChapter, readingTitle } from '../lib/chapters';
+import { countSaved, getVoiceAudio, VoiceRequest } from '../lib/offline';
 import { getBibleVersion, saveBibleVersion } from '../lib/bibleVersion';
 
 // Verses are synthesized one at a time: playback starts as soon as the first verse is
 // ready (~2s) while the next few are prepared in the background. Fish Audio allows
 // 5 concurrent requests on pay-as-you-go, so we keep at most 4 in flight.
 const PREFETCH_AHEAD = 3;
+
+const NOT_SAVED = 'This could not be loaded. It is not saved on this device yet, so it needs the internet.';
 
 // Rough reading length of a verse, used until its real audio length is known
 const estimateDuration = (text: string) => Math.max(1.5, text.split(/\s+/).length * 0.42);
@@ -78,6 +81,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   });
   const audibleTokenRef = useRef(-1); // playToken of the verse that is really playing
   const gapNextRef = useRef<number | null>(null); // verse waiting for the pause to finish
+  const announcedRef = useRef(false); // "Romans chapter 6" has been said for this reading
+  const introRef = useRef(false); // it is being said now, or the first verse is about to follow it
+  const [intro, setIntro] = useState<string | null>(null); // its words, while it is being said
 
   // Background ambience / music mixed under the voice
   const [mixSettings, setMixSettings] = useState<MixSettings>(loadMixSettings);
@@ -91,6 +97,11 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   useEffect(() => backgroundPlayer.setVoiceVolume(audioRef.current, mixSettings.voiceVolume), [mixSettings.voiceVolume]);
 
   useEffect(() => () => backgroundPlayer.stop(), []);
+
+  // Keeping the chapter on this device for listening without internet
+  const [savedCount, setSavedCount] = useState(0);
+  const [savingDone, setSavingDone] = useState<number | null>(null); // verses ready so far; null when not saving
+  const saveTokenRef = useRef(0); // bumped to stop a save that is running
 
   // Bible Data State
   const [versions, setVersions] = useState<BibleVersion[]>([]);
@@ -217,6 +228,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         }
       } catch (e) {
         console.error(e);
+        if (currentBook) return; // the chapter reports its own problems
+        setError(NOT_SAVED);
+        setIsLoading(false);
       }
     }
     loadBooks();
@@ -253,7 +267,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         if (stale) return;
         console.error(e);
         playNextChapterRef.current = false;
-        setError("Failed to load chapter.");
+        setError(NOT_SAVED);
         if (currentBook?.id === 'PSA' && currentChapter === 23) {
           setVerses(fallbackSegments);
           resetPlayback(fallbackSegments.length);
@@ -300,22 +314,33 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
 
   const verseKey = (verse: Segment) => `${chapterKey}_v${verse.number}`;
 
+  const voiceRequest = (verse: Segment): VoiceRequest => ({
+    ...getVoice(),
+    text: verse.text,
+    contentId: verseKey(verse),
+    style: voiceStyleRef.current,
+    stress: stressMap[verseKey(verse)],
+  });
+
+  // Says where the reading is from; the verse is named only when starting part way through
+  const introRequest = (index: number): VoiceRequest | null => currentBook && {
+    ...getVoice(),
+    text: readingTitle(currentBook, currentChapter, index > 0 ? verses[index].number : undefined),
+    contentId: `${chapterKey}_title`,
+    style: voiceStyleRef.current,
+  };
+
+  const endIntro = () => {
+    introRef.current = false;
+    setIntro(null);
+  };
+
   // Fetch a verse's audio once; plays and prefetches share the same request.
   const fetchVerseAudio = (index: number): Promise<string> => {
     const cache = verseAudioRef.current;
     let request = cache.get(index);
     if (!request) {
-      const { voiceId, endpoint } = getVoice();
-      const verse = verses[index];
-      request = fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ voiceId, text: verse.text, contentId: `${chapterKey}_v${verse.number}`, style: voiceStyleRef.current, stress: stressMap[verseKey(verse)] }),
-      }).then(async (res) => {
-        if (!res.ok) throw new Error('Failed to generate TTS');
-        const data = await res.json();
-        return data.audioBase64 as string;
-      });
+      request = getVoiceAudio(voiceRequest(verses[index]));
       request.catch(() => { if (cache.get(index) === request) cache.delete(index); }); // let a later attempt retry
       cache.set(index, request);
     }
@@ -328,7 +353,15 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     }
   };
 
+  const stopSaving = () => {
+    saveTokenRef.current++;
+    setSavingDone(null);
+  };
+
   const resetPlayback = (verseCount: number) => {
+    stopSaving();
+    endIntro();
+    announcedRef.current = false;
     playTokenRef.current++;
     verseAudioRef.current = new Map();
     srcIndexRef.current = -1;
@@ -348,6 +381,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     playTokenRef.current++;
     if (gapNextRef.current !== null) setCurrentIndex(gapNextRef.current); // stopped between verses: resume with the next
     gapNextRef.current = null;
+    endIntro();
     audioRef.current?.pause();
     setIsPlaying(false);
     setIsGeneratingTTS(false);
@@ -358,6 +392,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     if (!audio || index < 0 || index >= verses.length) return;
     const token = ++playTokenRef.current;
     gapNextRef.current = null;
+    endIntro();
     setStressing(null);
     setCurrentIndex(index);
     setCurrentTime(timeline[index]?.startTime ?? 0);
@@ -365,9 +400,17 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     setIsGeneratingTTS(true);
     prefetchFrom(index); // this verse plus the next few, in parallel
     try {
-      const src = await fetchVerseAudio(index);
+      const title = announcedRef.current ? null : introRequest(index);
+      const titleSrc = title && (await getVoiceAudio(title).catch((e) => {
+        console.error('Reading without saying the place first', e); // offline, for example
+        return null;
+      }));
+      const src = titleSrc ?? (await fetchVerseAudio(index));
       if (token !== playTokenRef.current) return; // paused, skipped or chapter changed meanwhile
-      srcIndexRef.current = index;
+      announcedRef.current = !titleSrc; // counts as said once it has been heard to the end
+      introRef.current = !!titleSrc;
+      setIntro(titleSrc ? title.text : null);
+      srcIndexRef.current = titleSrc ? -1 : index;
       audibleTokenRef.current = token;
       audio.src = src;
       audio.playbackRate = playbackSpeed;
@@ -377,7 +420,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       if (token !== playTokenRef.current) return;
       console.error(e);
       setIsPlaying(false);
-      alert('Failed to generate voice. Please check your connection and try again.');
+      alert('This verse is not saved on this device yet, and your voice could not be made for it. Check your internet connection and try again.');
     } finally {
       if (token === playTokenRef.current) setIsGeneratingTTS(false);
     }
@@ -394,16 +437,16 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   }, [isLoading, verses]);
 
   // Leave quiet time to take the verse in, then read the next one.
-  const playAfterPause = (index: number) => {
+  const playAfterPause = (index: number, seconds = versePause) => {
     const token = playTokenRef.current;
     gapNextRef.current = index;
     setTimeout(() => {
       if (token === playTokenRef.current) playVerseRef.current(gapNextRef.current ?? index);
-    }, versePause * 1000);
+    }, seconds * 1000);
   };
 
   // Leaving the screen cancels a pause that is still running
-  useEffect(() => () => { playTokenRef.current++; }, []);
+  useEffect(() => () => { playTokenRef.current++; saveTokenRef.current++; }, []);
 
   // A new style needs new recordings; carry on from the same verse if it was playing.
   const changeVoiceStyle = (style: VoiceStyle) => {
@@ -413,6 +456,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     setVoiceStyle(style);
     localStorage.setItem('faithcom-reading-style', style);
     pausePlayback();
+    stopSaving();
     verseAudioRef.current = new Map();
     srcIndexRef.current = -1;
     setDurations(new Array(verses.length).fill(null));
@@ -462,6 +506,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
 
   const readVerse = (index: number) => {
     if (index !== repeatVerse) setRepeatVerse(null);
+    if (index > 0) announcedRef.current = true; // they chose this verse, so go straight to it
     startFrom(index);
   };
 
@@ -478,6 +523,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     const map = words.length ? { ...others, [key]: words } : others;
     setStressMap(map);
     saveStress(map);
+    stopSaving();
     verseAudioRef.current.delete(index);
     if (srcIndexRef.current === index) srcIndexRef.current = -1;
     setDurations((prev) => prev.map((d, i) => (i === index ? null : d)));
@@ -518,7 +564,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     setIsLooping(repeatVerse !== null);
     setRepeatVerse(toVerse ? currentIndex : null);
     // Changed in the quiet after a verse: decide again what comes next
-    if (gapNextRef.current !== null) {
+    if (gapNextRef.current !== null && !introRef.current) {
       const next = currentIndex + 1;
       gapNextRef.current = toVerse ? currentIndex : next < verses.length ? next : 0;
     }
@@ -545,6 +591,12 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   const handleAudioEnded = () => {
     if (isUnlockClip(audioRef.current)) return; // the silent iOS unlock clip, not a verse
     if (audibleTokenRef.current !== playTokenRef.current) return; // paused at the very moment the verse ended
+    if (introRef.current) {
+      announcedRef.current = true;
+      setIntro(null);
+      playAfterPause(currentIndex, 1);
+      return;
+    }
     addActivity('verses');
     if (repeatVerse === currentIndex) {
       playAfterPause(currentIndex);
@@ -554,6 +606,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       playAfterPause(0);
     } else {
       playTokenRef.current++;
+      announcedRef.current = false; // reading it again starts with the place again
       setIsPlaying(false);
       setCurrentIndex(0);
       setCurrentTime(totalDuration);
@@ -585,6 +638,8 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         }
       };
       await Promise.all([worker(), worker()]); // stays within the TTS concurrency limit alongside playback
+      const title = introRequest(0);
+      if (title) sources.unshift(await getVoiceAudio(title));
       setDownloadStatus('Mixing…');
       const blob = await buildMixMp3(sources, versePause, playbackSpeed, mixSettings, (p) => setDownloadStatus(`Saving MP3 ${Math.round(p * 100)}%`));
       downloadBlob(blob, `${safeFileName(`${currentBook?.name ?? 'Psalm'} ${currentChapter}`)}-mix.mp3`);
@@ -594,6 +649,51 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     } finally {
       setDownloadStatus(null);
     }
+  };
+
+  // Verses are saved as they are heard, so look again whenever one arrives
+  useEffect(() => {
+    let stale = false;
+    countSaved(verses.map(voiceRequest))
+      .then((n) => { if (!stale) setSavedCount(n); })
+      .catch((e) => console.error('Could not check what is saved', e));
+    return () => { stale = true; };
+  }, [verses, voiceStyle, stressMap, durations, savingDone]);
+  const isSaved = verses.length > 0 && savedCount === verses.length;
+  const saveLabel = savingDone !== null ? 'Stop saving' : isSaved ? 'Saved for offline' : 'Save for offline';
+
+  const handleSaveOffline = async () => {
+    if (savingDone !== null) return stopSaving(); // what is already saved stays
+    if (isSaved || isLoading || verses.length === 0) return;
+    if (!getVoice().voiceId) {
+      alert("Please clone your voice first.");
+      onNavigate('clone');
+      return;
+    }
+    const token = ++saveTokenRef.current;
+    let next = 0;
+    let done = 0;
+    setSavingDone(0);
+    navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear it by itself
+    const worker = async () => {
+      while (next < verses.length && token === saveTokenRef.current) {
+        await fetchVerseAudio(next++);
+        if (token === saveTokenRef.current) setSavingDone(++done);
+      }
+    };
+    try {
+      await Promise.all([worker(), worker()]); // stays within the TTS concurrency limit alongside playback
+      if (token !== saveTokenRef.current) return;
+      const title = introRequest(0);
+      if (title) await getVoiceAudio(title);
+      if (token !== saveTokenRef.current) return;
+      if ((await countSaved(verses.map(voiceRequest))) < verses.length) alert('There is not enough space on this device to save the whole chapter.');
+    } catch (e) {
+      if (token !== saveTokenRef.current) return;
+      console.error(e);
+      alert('The whole chapter could not be saved. Check your internet connection and try again. Verses already saved are kept.');
+    }
+    if (token === saveTokenRef.current) stopSaving();
   };
 
   const handleSleepTimerSelect = (minutes: number | null) => {
@@ -759,7 +859,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
             <div className="min-w-0">
               <p className="text-brand-light-text dark:text-white text-sm font-medium truncate">{currentBook ? currentBook.name : 'Psalms'} {currentChapter}</p>
               <p className="text-slate-600 dark:text-brand-text-muted text-xs truncate">
-                {repeatVerse !== null && verses[repeatVerse] ? `Repeating verse ${verses[repeatVerse].number}` : isLooping ? 'Repeating the chapter' : 'In your voice'}
+                {savingDone !== null ? `Saving ${savingDone} of ${verses.length}` : repeatVerse !== null && verses[repeatVerse] ? `Repeating verse ${verses[repeatVerse].number}` : isLooping ? 'Repeating the chapter' : isSaved ? 'Saved for offline' : 'In your voice'}
               </p>
             </div>
 
@@ -772,6 +872,16 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                 className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors ${repeatOn ? 'bg-brand-gold text-black' : 'text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white'}`}
               >
                 <RepeatIcon className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveOffline}
+                disabled={isLoading || verses.length === 0}
+                aria-label={saveLabel}
+                title={saveLabel}
+                className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors disabled:opacity-30 ${isSaved || savingDone !== null ? 'text-brand-gold' : 'text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white'}`}
+              >
+                {savingDone !== null ? <Loader2 className="w-5 h-5 animate-spin" /> : isSaved ? <CircleCheck className="w-5 h-5" /> : <CircleArrowDown className="w-5 h-5" />}
               </button>
               <button
                 type="button"
@@ -903,9 +1013,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
 
       {!isReadingMode && (
         <WatchView
-          scene={sceneFor(mixSettings.ambience)}
-          place={`${currentBook?.name ?? 'Psalm'} ${currentChapter}${verses[currentIndex] ? `:${verses[currentIndex].number}` : ''}`}
-          text={isLoading ? '' : verses[currentIndex]?.text ?? error}
+          picture={pictureFor(mixSettings.ambience, currentChapter, currentIndex)}
+          place={intro ? '' : `${currentBook?.name ?? 'Psalm'} ${currentChapter}${verses[currentIndex] ? `:${verses[currentIndex].number}` : ''}`}
+          text={isLoading ? '' : intro?.replace(/\.$/, '') ?? verses[currentIndex]?.text ?? error}
           isPlaying={isPlaying}
           isPreparing={isGeneratingTTS}
           onToggle={handlePlayToggle}

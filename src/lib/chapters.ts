@@ -9,3 +9,12 @@ export function neighbourChapter(books: BibleBook[], bookId: string, chapter: nu
   const book = books[at + step];
   return book ? { book, chapter: step === 1 ? 1 : book.chapterCount } : null;
 }
+
+const ORDINALS: Record<string, string> = { '1': 'First', '2': 'Second', '3': 'Third' };
+
+/** What is said before a reading starts: "Romans chapter 6.", "Psalm 23." or "First John chapter 4, verse 4." */
+export function readingTitle(book: BibleBook, chapter: number, verse?: number): string {
+  const name = book.name.replace(/^([123]) /, (_, n) => `${ORDINALS[n]} `);
+  const place = book.id === 'PSA' ? `Psalm ${chapter}` : book.chapterCount === 1 ? name : `${name} chapter ${chapter}`;
+  return `${place}${verse ? `, verse ${verse}` : ''}.`;
+}
