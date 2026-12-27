@@ -5,6 +5,7 @@ import multer from 'multer';
 import axios from 'axios';
 import FormData from 'form-data';
 import { createServer as createViteServer } from 'vite';
+import { asVoiceStyle, directText } from './src/lib/voiceStyle';
 
 dotenv.config();
 
@@ -189,25 +190,26 @@ app.post('/api/voice/generate-fish', async (req, res) => {
     if (!voiceId || !text || !contentId) {
       return res.status(400).json({ error: 'Missing voiceId, text, or contentId' });
     }
+    const directedText = directText(String(text), asVoiceStyle(req.body.style));
 
     const apiKey = getFishApiKey();
     if (!apiKey) {
       return res.status(401).json({ error: 'Fish Audio API key is missing.' });
     }
 
-    const cacheKey = `fish_${voiceId}_${contentId}`;
+    const cacheKey = `fish_${voiceId}_${contentId}_${directedText}`; // edited text or another style is a new recording
     if (ttsCache.has(cacheKey)) {
       console.log(`Serving TTS from cache for key: ${cacheKey}`);
       return res.json(ttsCache.get(cacheKey));
     }
 
-    console.log(`Generating TTS via Fish Audio for key: ${cacheKey}`);
+    console.log(`Generating TTS via Fish Audio for: ${contentId}`);
 
     const response = await withRetries(() =>
       axios.post(
         'https://api.fish.audio/v1/tts',
         {
-          text: text,
+          text: directedText,
           reference_id: voiceId,
           format: 'mp3',
         },

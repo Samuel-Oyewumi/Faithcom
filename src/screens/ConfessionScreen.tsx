@@ -5,6 +5,8 @@ import { unlockAudioElement, isUnlockClip } from '../lib/audioUnlock';
 import { getConfessions, Confession } from '../lib/confessionsStore';
 import { backgroundPlayer, buildMixMp3, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from '../lib/audioMix';
 import { MixPanel } from '../components/MixPanel';
+import { VoiceControls } from '../components/VoiceControls';
+import { asVoiceStyle, VoiceStyle } from '../lib/voiceStyle';
 
 interface ConfessionScreenProps {
   onNavigate: (screen: ScreenType) => void;
@@ -41,6 +43,8 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
     return saved ? parseFloat(saved) : 1;
   });
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+  const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>(() => asVoiceStyle(localStorage.getItem('faithcom-confession-style')));
+  const generationRef = useRef(0); // only the latest request may start playing
 
   // Repeats: say the confession N times (or until stopped when Loop is on), with a pause between
   const [repeatCount, setRepeatCount] = useState<number>(() => Number(localStorage.getItem('faithcom-confession-repeats')) || 3);
@@ -180,66 +184,81 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
         setIsPlaying(true);
       }
     } else {
-      backgroundPlayer.unlock();
-      resetRepeats();
+      await startConfession(id, voiceStyle);
+    }
+  };
+
+  const changeVoiceStyle = (style: VoiceStyle) => {
+    setVoiceStyle(style);
+    localStorage.setItem('faithcom-confession-style', style);
+    if (activeConfession) startConfession(activeConfession, style); // hear the new style right away
+  };
+
+  // Get the confession spoken in the given style (once), then play it.
+  const startConfession = async (id: string, style: VoiceStyle) => {
+    const generation = ++generationRef.current;
+    setIsPlaying(false);
+    backgroundPlayer.unlock();
+    resetRepeats();
+    const provider = (import.meta.env.DEV && localStorage.getItem('faithcom-dev-provider')) || 'fish';
+    const voiceId = provider === 'fish' ? localStorage.getItem('faithcom-fish-voice-id') : localStorage.getItem('faithcom-voice-id');
+    if (!voiceId) {
+      alert("Please clone your voice first.");
+      onNavigate('clone');
+      return;
+    }
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      // Start a silent clip inside this tap so iOS allows the confession to play once it's downloaded
+      unlockAudioElement(audioRef.current);
+    }
+
+    setActiveConfession(id);
+    setCurrentTime(0);
+    setIsGeneratingTTS(true);
+
+    const confessionObj = CONFESSIONS[id as keyof typeof CONFESSIONS];
+    const text = confessionObj ? confessionObj.text : 'I am a new creation in Christ.';
+
+    try {
       const provider = (import.meta.env.DEV && localStorage.getItem('faithcom-dev-provider')) || 'fish';
-      const voiceId = provider === 'fish' ? localStorage.getItem('faithcom-fish-voice-id') : localStorage.getItem('faithcom-voice-id');
-      if (!voiceId) {
-        alert("Please clone your voice first.");
-        onNavigate('clone');
-        return;
+      const endpoint = provider === 'fish' ? '/api/voice/generate-fish' : '/api/voice/generate';
+      const cacheKey = `${provider}|${voiceId}|${style}|${text}`;
+      let audioSrc = confessionAudioCache.get(cacheKey);
+      if (!audioSrc) {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ voiceId, text, contentId: id, style })
+        });
+
+        if (!res.ok) throw new Error("Failed to generate TTS");
+        const data = await res.json();
+        audioSrc = data.audioBase64 as string;
+        confessionAudioCache.set(cacheKey, audioSrc);
       }
+      if (generation !== generationRef.current) return; // another confession or style was chosen meanwhile
+      audioSrcRef.current = audioSrc;
 
       if (audioRef.current) {
-        audioRef.current.pause();
-        // Start a silent clip inside this tap so iOS allows the confession to play once it's downloaded
-        unlockAudioElement(audioRef.current);
+        audioRef.current.src = audioSrc;
+        audioRef.current.playbackRate = playbackSpeed;
+        
+        audioRef.current.onloadedmetadata = () => {
+          setTotalDuration(audioRef.current!.duration);
+        };
+
+        audioRef.current.play();
+        setIsPlaying(true);
       }
-
-      setActiveConfession(id);
-      setCurrentTime(0);
-      setIsGeneratingTTS(true);
-
-      const confessionObj = CONFESSIONS[id as keyof typeof CONFESSIONS];
-      const text = confessionObj ? confessionObj.text : 'I am a new creation in Christ.';
-
-      try {
-        const provider = (import.meta.env.DEV && localStorage.getItem('faithcom-dev-provider')) || 'fish';
-        const endpoint = provider === 'fish' ? '/api/voice/generate-fish' : '/api/voice/generate';
-        const cacheKey = `${provider}|${voiceId}|${text}`;
-        let audioSrc = confessionAudioCache.get(cacheKey);
-        if (!audioSrc) {
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ voiceId, text, contentId: id })
-          });
-
-          if (!res.ok) throw new Error("Failed to generate TTS");
-          const data = await res.json();
-          audioSrc = data.audioBase64 as string;
-          confessionAudioCache.set(cacheKey, audioSrc);
-        }
-        audioSrcRef.current = audioSrc;
-
-        if (audioRef.current) {
-          audioRef.current.src = audioSrc;
-          audioRef.current.playbackRate = playbackSpeed;
-          
-          audioRef.current.onloadedmetadata = () => {
-            setTotalDuration(audioRef.current!.duration);
-          };
-
-          audioRef.current.play();
-          setIsPlaying(true);
-        }
-      } catch (e) {
-        console.error(e);
-        alert("Failed to generate voice.");
-        setActiveConfession(null);
-      } finally {
-        setIsGeneratingTTS(false);
-      }
+    } catch (e) {
+      if (generation !== generationRef.current) return;
+      console.error(e);
+      alert("Failed to generate voice.");
+      setActiveConfession(null);
+    } finally {
+      if (generation === generationRef.current) setIsGeneratingTTS(false);
     }
   };
 
@@ -551,6 +570,14 @@ export function ConfessionScreen({ onNavigate }: ConfessionScreenProps) {
                 <Music className="w-4 h-4" />
               </button>
             </div>
+
+            <VoiceControls
+              style={voiceStyle}
+              onStyleChange={changeVoiceStyle}
+              speed={playbackSpeed}
+              onSpeedChange={setPlaybackSpeed}
+              accent="amber"
+            />
 
             {showMix && (
               <MixPanel

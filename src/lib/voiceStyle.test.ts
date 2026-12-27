@@ -1,0 +1,42 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { asVoiceStyle, directText } from './voiceStyle';
+
+const TONE = '[calm, slow and reverent, like a quiet prayer]';
+const VERSES = [
+  'The LORD is my shepherd; I shall not want.',
+  'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.',
+  'I am full of power by the Spirit of God. I walk in victory!',
+  'He said, \u201cPeace, be still.\u201d And the wind ceased, and there was a great calm.',
+];
+
+test('meditative adds a calm tone, breaks inside and long breaks between sentences', () => {
+  assert.equal(directText(VERSES[0], 'meditative'), `${TONE} The LORD is my shepherd; [break] I shall not want.`);
+  assert.equal(
+    directText(VERSES[2], 'meditative'),
+    `${TONE} I am full of power by the Spirit of God. [long-break] ${TONE} I walk in victory!`,
+  );
+});
+
+test('at most two breaks per sentence, at the strongest points', () => {
+  const out = directText(VERSES[1], 'meditative');
+  assert.equal(out.match(/\[break\]/g)?.length, 2);
+  assert.match(out, /no evil: \[break\] for thou art with me; \[break\] thy rod/);
+});
+
+test('the spoken words never change in any style', () => {
+  for (const v of VERSES) {
+    for (const style of ['meditative', 'natural', 'bold'] as const) {
+      assert.equal(directText(v, style).replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim(), v);
+    }
+  }
+});
+
+test('numbers and references are not split', () => {
+  assert.ok(!directText('Read John 3:16 to 1,000 people today.', 'meditative').includes('[break]'));
+});
+
+test('unknown styles fall back to meditative', () => {
+  assert.equal(asVoiceStyle('nope'), 'meditative');
+  assert.equal(asVoiceStyle('bold'), 'bold');
+});

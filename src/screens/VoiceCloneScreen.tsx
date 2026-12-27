@@ -397,7 +397,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
           Your Voice,<br />Immortalized
         </h2>
         <p className="text-brand-text-muted text-center text-sm mb-8 max-w-sm">
-          Read two short passages aloud. It takes about 30 seconds. Speak naturally in a quiet place.
+          Read two short passages aloud. It takes about 30 seconds. Read slowly and calmly in a quiet place, pausing between phrases, the way you want to hear scripture read.
         </p>
         
         {/* Progress indicator */}

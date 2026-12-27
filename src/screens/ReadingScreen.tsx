@@ -6,6 +6,8 @@ import { BibleVersion, BibleBook, BibleVerse } from '../lib/BibleProviderTypes';
 import { unlockAudioElement, isUnlockClip } from '../lib/audioUnlock';
 import { backgroundPlayer, buildMixMp3, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from '../lib/audioMix';
 import { MixPanel } from '../components/MixPanel';
+import { VoiceControls } from '../components/VoiceControls';
+import { asVoiceStyle, VoiceStyle } from '../lib/voiceStyle';
 
 // Verses are synthesized one at a time: playback starts as soon as the first verse is
 // ready (~2s) while the next few are prepared in the background. Fish Audio allows
@@ -52,6 +54,16 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   });
   
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+
+  // Delivery: tone of voice and quiet time between verses
+  const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>(() => asVoiceStyle(localStorage.getItem('faithcom-reading-style')));
+  const voiceStyleRef = useRef(voiceStyle);
+  const [versePause, setVersePause] = useState<number>(() => {
+    const saved = localStorage.getItem('faithcom-verse-pause');
+    return saved !== null ? Number(saved) : 2;
+  });
+  const audibleTokenRef = useRef(-1); // playToken of the verse that is really playing
+  const gapNextRef = useRef<number | null>(null); // verse waiting for the pause to finish
 
   // Background ambience / music mixed under the voice
   const [mixSettings, setMixSettings] = useState<MixSettings>(loadMixSettings);
@@ -167,6 +179,10 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     }
   }, [playbackSpeed]);
 
+  useEffect(() => {
+    localStorage.setItem('faithcom-verse-pause', String(versePause));
+  }, [versePause]);
+
   // Load books when version changes
   useEffect(() => {
     if (!currentVersion) return;
@@ -262,7 +278,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       request = fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ voiceId, text: verse.text, contentId: `${chapterKey}_v${verse.number}` }),
+        body: JSON.stringify({ voiceId, text: verse.text, contentId: `${chapterKey}_v${verse.number}`, style: voiceStyleRef.current }),
       }).then(async (res) => {
         if (!res.ok) throw new Error('Failed to generate TTS');
         const data = await res.json();
@@ -298,6 +314,8 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
 
   const pausePlayback = () => {
     playTokenRef.current++;
+    if (gapNextRef.current !== null) setCurrentIndex(gapNextRef.current); // stopped between verses: resume with the next
+    gapNextRef.current = null;
     audioRef.current?.pause();
     setIsPlaying(false);
     setIsGeneratingTTS(false);
@@ -307,6 +325,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     const audio = audioRef.current;
     if (!audio || index < 0 || index >= verses.length) return;
     const token = ++playTokenRef.current;
+    gapNextRef.current = null;
     setCurrentIndex(index);
     setCurrentTime(timeline[index]?.startTime ?? 0);
     setIsPlaying(true);
@@ -316,6 +335,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       const src = await fetchVerseAudio(index);
       if (token !== playTokenRef.current) return; // paused, skipped or chapter changed meanwhile
       srcIndexRef.current = index;
+      audibleTokenRef.current = token;
       audio.src = src;
       audio.playbackRate = playbackSpeed;
       await audio.play();
@@ -328,6 +348,35 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     } finally {
       if (token === playTokenRef.current) setIsGeneratingTTS(false);
     }
+  };
+
+  const playVerseRef = useRef(playVerse);
+  playVerseRef.current = playVerse; // the timer below must use the latest speed and verses
+
+  // Leave quiet time to take the verse in, then read the next one.
+  const playAfterPause = (index: number) => {
+    const token = playTokenRef.current;
+    gapNextRef.current = index;
+    setTimeout(() => {
+      if (token === playTokenRef.current) playVerseRef.current(index);
+    }, versePause * 1000);
+  };
+
+  // Leaving the screen cancels a pause that is still running
+  useEffect(() => () => { playTokenRef.current++; }, []);
+
+  // A new style needs new recordings; carry on from the same verse if it was playing.
+  const changeVoiceStyle = (style: VoiceStyle) => {
+    const wasPlaying = isPlaying;
+    const index = gapNextRef.current ?? currentIndex;
+    voiceStyleRef.current = style;
+    setVoiceStyle(style);
+    localStorage.setItem('faithcom-reading-style', style);
+    pausePlayback();
+    verseAudioRef.current = new Map();
+    srcIndexRef.current = -1;
+    setDurations(new Array(verses.length).fill(null));
+    if (wasPlaying) playVerse(index);
   };
 
   // Start (or restart) reading from a verse. Must run inside a tap for iOS audio rules.
@@ -351,7 +400,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     const audio = audioRef.current;
     // Resume a paused verse where it left off
     if (audio && srcIndexRef.current === currentIndex && audio.getAttribute('src') && !audio.ended) {
-      playTokenRef.current++;
+      audibleTokenRef.current = ++playTokenRef.current;
       setIsPlaying(true);
       backgroundPlayer.unlock();
       audio.play().catch(() => setIsPlaying(false));
@@ -391,10 +440,11 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
 
   const handleAudioEnded = () => {
     if (isUnlockClip(audioRef.current)) return; // the silent iOS unlock clip, not a verse
+    if (audibleTokenRef.current !== playTokenRef.current) return; // paused at the very moment the verse ended
     if (currentIndex + 1 < verses.length) {
-      playVerse(currentIndex + 1);
+      playAfterPause(currentIndex + 1);
     } else if (isLooping) {
-      playVerse(0);
+      playAfterPause(0);
     } else {
       playTokenRef.current++;
       setIsPlaying(false);
@@ -429,7 +479,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       };
       await Promise.all([worker(), worker()]); // stays within the TTS concurrency limit alongside playback
       setDownloadStatus('Mixing…');
-      const blob = await buildMixMp3(sources, 0.6, mixSettings, (p) => setDownloadStatus(`Saving MP3 ${Math.round(p * 100)}%`));
+      const blob = await buildMixMp3(sources, versePause, mixSettings, (p) => setDownloadStatus(`Saving MP3 ${Math.round(p * 100)}%`));
       downloadBlob(blob, `${safeFileName(`${currentBook?.name ?? 'Psalm'} ${currentChapter}`)}-mix.mp3`);
     } catch (e) {
       console.error(e);
@@ -727,6 +777,15 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
               <Music className="w-4 h-4" />
             </button>
           </div>
+
+          <VoiceControls
+            style={voiceStyle}
+            onStyleChange={changeVoiceStyle}
+            speed={playbackSpeed}
+            onSpeedChange={setPlaybackSpeed}
+            pause={versePause}
+            onPauseChange={setVersePause}
+          />
 
           {showMix && (
             <MixPanel
