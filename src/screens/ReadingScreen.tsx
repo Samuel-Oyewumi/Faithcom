@@ -532,7 +532,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       };
       await Promise.all([worker(), worker()]); // stays within the TTS concurrency limit alongside playback
       setDownloadStatus('Mixing…');
-      const blob = await buildMixMp3(sources, versePause, mixSettings, (p) => setDownloadStatus(`Saving MP3 ${Math.round(p * 100)}%`));
+      const blob = await buildMixMp3(sources, versePause, playbackSpeed, mixSettings, (p) => setDownloadStatus(`Saving MP3 ${Math.round(p * 100)}%`));
       downloadBlob(blob, `${safeFileName(`${currentBook?.name ?? 'Psalm'} ${currentChapter}`)}-mix.mp3`);
     } catch (e) {
       console.error(e);

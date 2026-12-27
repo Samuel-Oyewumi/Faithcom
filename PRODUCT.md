@@ -46,6 +46,10 @@ Working now:
 - Voice cloning and speech through Fish Audio. The default model is the free `s3-pro-free`. Do not change to a paid model without asking the owner.
 - Three reading styles (Meditative, Natural, Bold), a speed control and pauses.
 - Rain, wind, fire and birds, plus three instrumentals.
+- The listener's own background sounds, kept in their browser. Voice volume is separate from the background.
+- Repeat one verse or the chapter. Confessions can build up, growing more intense with each repeat.
+- Search by remembered words or by place (John 3:16).
+- MP3 download at the chosen speed.
 - Confessions: write, edit, delete, favourite, filter, repeat and count for today.
 - Real day streak, confessions said and verses heard, counted in the browser from the day the counter was added.
 
@@ -54,7 +58,6 @@ Constraints:
 - Functionality first, with a simple interface that leaves little to adjust.
 - API keys stay in `.env`, never in code or logs.
 - There are no real accounts yet. The name, confessions and settings are stored in the user's browser.
-- The MP3 download saves at normal speed, whatever the speed control says.
 
 Terminology: "confession" means a faith declaration spoken aloud, not an admission of sin.
 
@@ -67,6 +70,8 @@ Undecided:
 
 - Name: FaithCom in writing; the app currently displays "Faithcom".
 - Tagline in use: "Scripture and Confession, In Your Own Voice."
+
+- Look: keep the current calm look. The owner decided on 27 December 2026 that FaithCom is functional and meditative, not colourful, and turned down a more colourful redesign for now. Functions come first; a new look may be suggested later.
 
 ## Evidence on Hand
 

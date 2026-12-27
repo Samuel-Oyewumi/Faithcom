@@ -3,6 +3,7 @@
 // background layers play alongside it through Web Audio (looping, each with its own gain).
 // Download: the voice parts and the layers are rendered together with an
 // OfflineAudioContext and saved as an MP3 file.
+import { stretchVoice } from './stretch';
 import { encodeMp3 } from './mp3';
 import { unlockAudioElement } from './audioUnlock';
 import { getOwnSound, isMp3, isOwnSound } from './ownSounds';
@@ -314,17 +315,31 @@ async function audioBufferToMp3(buffer: AudioBuffer, onProgress?: (fraction: num
   return new Blob(await encodeMp3(channels, buffer.sampleRate, 128, onProgress), { type: 'audio/mpeg' });
 }
 
+function atSpeed(voice: AudioBuffer, speed: number): AudioBuffer {
+  if (speed === 1) return voice;
+  const channels = Array.from({ length: voice.numberOfChannels }, (_, c) => voice.getChannelData(c));
+  const changed = stretchVoice(channels, speed, voice.sampleRate);
+  const buffer = new AudioBuffer({ numberOfChannels: changed.length, length: changed[0].length, sampleRate: voice.sampleRate });
+  changed.forEach((data, c) => buffer.getChannelData(c).set(data));
+  return buffer;
+}
+
 /** Mix voice clips (data URIs or URLs) with the chosen background and return an MP3 blob. */
 export async function buildMixMp3(
   voiceSources: string[],
   gap: number,
+  speed: number,
   settings: MixSettings,
   onProgress?: (fraction: number) => void,
 ): Promise<Blob> {
   const decoder = new OfflineAudioContext(2, 1, 44100);
   const unique = [...new Set(voiceSources)]; // a repeated confession is decoded once
   const decodedParts = new Map(unique.map((src, i) => [src, i]));
-  const uniqueBuffers = await Promise.all(unique.map((src) => loadAudio(decoder, src)));
+  const uniqueBuffers: AudioBuffer[] = [];
+  for (const src of unique) {
+    uniqueBuffers.push(atSpeed(await loadAudio(decoder, src), speed));
+    await new Promise((resolve) => setTimeout(resolve)); // let the screen keep up between clips
+  }
   const parts = voiceSources.map((src) => uniqueBuffers[decodedParts.get(src)!]);
   const seconds = parts.reduce((t, b) => t + b.duration + gap, 0);
   const [ambience, music] = await Promise.all([

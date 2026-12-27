@@ -295,8 +295,8 @@ export function useConfessionPlayer() {
       setDownloadStatus('Preparing');
       const sources: string[] = [];
       for (let i = 0; i < repeatCount; i++) sources.push(await getAudio(active, buildUp ? buildUpDelivery(i, repeatCount) : style));
-      const gap = myTurn ? Math.max(...(await Promise.all([...new Set(sources)].map(lengthOf)))) + 1 : pauseSeconds;
-      const blob = await buildMixMp3(sources, gap, mix, (p) => setDownloadStatus(`${Math.round(p * 100)}%`));
+      const gap = myTurn ? Math.max(...(await Promise.all([...new Set(sources)].map(lengthOf)))) / speed + 1 : pauseSeconds;
+      const blob = await buildMixMp3(sources, gap, speed, mix, (p) => setDownloadStatus(`${Math.round(p * 100)}%`));
       downloadBlob(blob, `${safeFileName(confessionName(active))}-x${repeatCount}.mp3`);
     } catch (e) {
       console.error(e);
