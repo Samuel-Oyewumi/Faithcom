@@ -20,14 +20,46 @@
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     
     <meta property="og:title" content="Faithcom" />
     <meta property="og:description" content="Scripture and Confession, In Your Own Voice." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      /* Opening screen: here rather than in the app so it shows before anything else has loaded */
+      #splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2rem; padding: 2rem; background: #F7F3EC; color: #1C1F2E; transition: opacity 300ms ease-out; }
+      .dark #splash { background: #0B0E1A; color: #EDE6D6; }
+      #splash.done { opacity: 0; pointer-events: none; }
+      #splash svg { width: 7.5rem; height: 7.5rem; stroke: #B88A22; }
+      .dark #splash svg { stroke: #D4A537; }
+      #splash p { margin: 0; max-width: 18rem; text-align: center; text-wrap: balance; font: 400 1.25rem/1.5 'Playfair Display', Georgia, serif; }
+      #splash div { width: 9rem; height: 3px; border-radius: 3px; overflow: hidden; background: #DDD3C0; }
+      .dark #splash div { background: #262C3D; }
+      #splash i { display: block; height: 100%; border-radius: 3px; background: #B88A22; transform-origin: 0 50%; animation: splash-load 2200ms ease-out both; }
+      .dark #splash i { background: #D4A537; }
+      @keyframes splash-load { from { transform: scaleX(0); } to { transform: scaleX(0.95); } }
+      @media (prefers-reduced-motion: no-preference) {
+        #splash path { transform-origin: 50% 56px; animation: splash-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+        #splash path:nth-child(2) { animation-delay: 120ms; }
+        #splash path:nth-child(3) { animation-delay: 240ms; }
+        #splash p { animation: splash-in 700ms 350ms ease-out backwards; }
+      }
+      @keyframes splash-rise { from { transform: scaleY(0.2); opacity: 0; } }
+      @keyframes splash-in { from { opacity: 0; } }
+    </style>
   </head>
   <body>
+    <div id="splash">
+      <!-- Stand-in logo: a cross rising out of the bars of a voice recording. Replace this svg with the final one. -->
+      <svg role="img" aria-label="Faithcom" viewBox="0 0 96 96" fill="none" stroke-width="7" stroke-linecap="round">
+        <path d="M48 10v76M30 32h36" />
+        <path d="M31 48v26M65 48v26" />
+        <path d="M14 56v10M82 56v10" />
+      </svg>
+      <p>Scripture and Confession, In Your Own Voice.</p>
+      <div role="progressbar" aria-label="Opening"><i></i></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
