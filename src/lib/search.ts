@@ -8,6 +8,8 @@ export interface SearchVerse extends VerseRef {
 
 export interface SearchResult {
   verses: SearchVerse[];
+  /** How many were found, which can be more than are listed. */
+  total: number;
   /** True when no verse has every important word and these are the nearest. */
   closest: boolean;
 }
@@ -56,12 +58,12 @@ function findReference(all: SearchVerse[], query: string): SearchVerse[] {
 
 export function searchBible(all: SearchVerse[], query: string): SearchResult {
   const reference = findReference(all, query);
-  if (reference.length) return { verses: reference.slice(0, LIMIT), closest: false };
+  if (reference.length) return { verses: reference.slice(0, LIMIT), total: reference.length, closest: false };
 
   const asked = stemsOf(query);
   const important = [...new Set(wordsOf(query).filter((w) => !SMALL_WORDS.has(w)).map(stem))];
   const needed = important.length ? important : [...new Set(asked)];
-  if (!needed.length) return { verses: [], closest: false };
+  if (!needed.length) return { verses: [], total: 0, closest: false };
 
   const phrase = ` ${asked.join(' ')} `;
   const found = all
@@ -79,5 +81,5 @@ export function searchBible(all: SearchVerse[], query: string): SearchResult {
         f.verse.stems.length * 0.2,
     }))
     .sort((a, b) => b.score - a.score); // equal scores keep Bible order
-  return { verses: ranked.slice(0, LIMIT).map((r) => r.verse), closest: !full.length && ranked.length > 0 };
+  return { verses: ranked.slice(0, LIMIT).map((r) => r.verse), total: ranked.length, closest: !full.length && ranked.length > 0 };
 }

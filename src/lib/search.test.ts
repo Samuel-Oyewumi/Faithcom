@@ -39,6 +39,14 @@ test('a reference opens that place', () => {
   assert.deepEqual(find('Psalms 46'), ['PSA 46:1']);
 });
 
+test('every match is counted, though only the best 50 are listed', () => {
+  const many = Array.from({ length: 120 }, (_, i) => ({ ...BIBLE[0], verse: i + 1 }));
+  const r = searchBible(many, 'shepherd');
+  assert.equal(r.total, 120);
+  assert.equal(r.verses.length, 50);
+  assert.equal(searchBible(BIBLE, 'zzzz').total, 0);
+});
+
 test('nothing sensible finds nothing', () => {
   assert.deepEqual(find('zzzz'), []);
   assert.deepEqual(find('?!'), []);

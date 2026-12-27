@@ -13,7 +13,7 @@ interface SearchScreenProps {
 
 export function SearchScreen({ onNavigate }: SearchScreenProps) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<SearchResult>({ verses: [], closest: false });
+  const [results, setResults] = useState<SearchResult>({ verses: [], total: 0, closest: false });
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState('');
   const [searched, setSearched] = useState(''); // the words the results are for
@@ -96,7 +96,11 @@ export function SearchScreen({ onNavigate }: SearchScreenProps) {
             </section>
           ) : results.verses.length > 0 ? (
             <div className="space-y-4">
-              {results.closest && <p className="text-slate-600 dark:text-brand-text-muted">No verse has all of those words. These are the closest.</p>}
+              <p role="status" className="text-sm text-slate-600 dark:text-brand-text-muted">
+                <strong className="font-medium text-brand-light-text dark:text-white">{results.total.toLocaleString()} {results.total === 1 ? 'result' : 'results'}</strong> for “{searched}”
+                {results.total > results.verses.length && <>. Showing the best {results.verses.length}.</>}
+                {results.closest && <span className="block mt-1">No verse has all of those words. These are the closest.</span>}
+              </p>
               {results.verses.map((verse) => (
                 <button
                   key={verseLabel(verse)}
