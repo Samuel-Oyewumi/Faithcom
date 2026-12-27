@@ -1,121 +1,96 @@
-import { useState } from 'react';
-import { ChevronLeft, Check } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronLeft } from 'lucide-react';
 import { ScreenType } from '../types';
-import { saveConfession } from '../lib/confessionsStore';
+import { confessionHandoff, getConfessions, saveConfession } from '../lib/confessionsStore';
+import { CATEGORIES, chip, focusRing, iconButton, muted, strong } from '../components/confessionUi';
 
 interface ConfessionCreateScreenProps {
   onNavigate: (screen: ScreenType) => void;
 }
 
 const STARTERS = [
-  "I am a new creation in Christ.",
-  "I have the peace of God which transcends all understanding.",
-  "My God shall supply all my needs according to His riches.",
-  "I am healed by His stripes.",
-  "I am fearfully and wonderfully made."
+  { text: 'I am a new creation in Christ.', category: 'identity' },
+  { text: 'I have the peace of God which transcends all understanding.', category: 'peace' },
+  { text: 'My God shall supply all my needs according to His riches.', category: 'provision' },
+  { text: 'I am healed by His stripes.', category: 'healing' },
+  { text: 'I am fearfully and wonderfully made.', category: 'identity' },
 ];
 
-const CATEGORIES = ["Identity", "Healing", "Provision", "Peace"];
-
 export function ConfessionCreateScreen({ onNavigate }: ConfessionCreateScreenProps) {
-  const [text, setText] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("Identity");
+  const [editing] = useState(() => (confessionHandoff.editId ? getConfessions()[confessionHandoff.editId] ?? null : null));
+  const [text, setText] = useState(editing?.text ?? '');
+  const [title, setTitle] = useState(editing && editing.title !== 'Personal Confession' ? editing.title : '');
+  const [category, setCategory] = useState(editing?.category ?? 'identity');
+
+  useEffect(() => { confessionHandoff.editId = null; }, []);
+
+  const goBack = () => {
+    confessionHandoff.openId = editing?.id ?? null;
+    onNavigate('confessions');
+  };
 
   const handleSave = () => {
     if (!text.trim()) return;
-    const id = `custom-${Date.now()}`;
-    saveConfession({
-      id,
-      title: 'Personal Confession',
-      text: text.trim(),
-      category: selectedCategory.toLowerCase()
-    });
+    const id = editing?.id ?? `custom-${Date.now()}`;
+    saveConfession({ id, title: title.trim(), text: text.trim(), category });
+    confessionHandoff.openId = id; // the library opens it, ready to play
     onNavigate('confessions');
   };
 
   return (
-    <div className="min-h-screen bg-brand-light-bg dark:bg-brand-bg flex flex-col relative overflow-hidden pb-safe">
-      {/* Background glow to simulate ambience */}
-      <div className="absolute inset-0 bg-brand-amber/5 opacity-50 blur-[100px] pointer-events-none"></div>
+    <div className="min-h-dvh bg-brand-light-bg dark:bg-brand-bg pb-32">
+      <form onSubmit={(e) => { e.preventDefault(); handleSave(); }} className="w-full max-w-lg mx-auto">
+        <header className="flex items-center gap-2 px-3 pt-4 pb-2">
+          <button type="button" onClick={goBack} aria-label="Back without saving" className={iconButton}><ChevronLeft className="w-6 h-6" /></button>
+          <h1 className={`flex-1 text-2xl font-serif ${strong}`}>{editing ? 'Edit confession' : 'Write a confession'}</h1>
+          <button type="submit" disabled={!text.trim()} className={`${chip(true)} disabled:opacity-40`}>Save</button>
+        </header>
 
-      {/* Header */}
-      <header className="flex justify-between items-center p-6 relative z-10 border-b border-slate-200 dark:border-slate-800/50">
-        <button 
-          onClick={() => onNavigate('confessions')} 
-          className="text-brand-text-muted hover:text-brand-light-text dark:hover:text-white transition-colors"
-        >
-          <ChevronLeft className="w-6 h-6" />
-        </button>
-        <h1 className="text-xl font-serif text-brand-amber">Faithcom</h1>
-        <button 
-          onClick={handleSave}
-          className="text-brand-amber hover:scale-105 transition-transform"
-        >
-          <Check className="w-6 h-6" />
-        </button>
-      </header>
+        <main className="px-6 pt-4">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            autoFocus
+            rows={3}
+            aria-label="The words to confess"
+            placeholder="I am…"
+            className={`w-full field-sizing-content min-h-28 bg-transparent text-2xl leading-snug font-serif placeholder:text-slate-500 dark:placeholder:text-slate-500 focus:outline-none resize-none ${strong}`}
+          />
 
-      <main className="flex-1 px-6 py-8 flex flex-col items-center relative z-10 overflow-y-auto">
-        <div className="w-full max-w-md flex flex-col flex-1">
-          
-          <h2 className="text-3xl font-serif text-brand-light-text dark:text-white mb-6">Write your truth.</h2>
+          {!text.trim() && (
+            <section className="mt-2 mb-8">
+              <h2 className={`text-sm font-medium mb-1 ${muted}`}>Or start from one of these</h2>
+              <ul className="divide-y divide-stone-300 dark:divide-slate-800">
+                {STARTERS.map((s) => (
+                  <li key={s.text}>
+                    <button type="button" onClick={() => { setText(s.text); setCategory(s.category); }} className={`w-full text-left py-3.5 text-base rounded-lg ${focusRing} ${strong}`}>{s.text}</button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-          {/* Starters Row */}
-          <div className="mb-6">
-            <p className="text-xs font-bold uppercase tracking-wider text-brand-text-muted mb-3 px-1">Templates</p>
-            <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-hide -mx-6 px-6">
-              {STARTERS.map((starter, i) => (
-                <button
-                  key={i}
-                  onClick={() => setText(starter)}
-                  className="flex-shrink-0 max-w-[200px] text-left p-4 rounded-2xl bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 hover:border-brand-amber/50 transition-colors shadow-sm"
-                >
-                  <p className="text-sm text-brand-light-text dark:text-white line-clamp-3">{starter}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Category Selector */}
-          <div className="mb-8">
-            <p className="text-xs font-bold uppercase tracking-wider text-brand-text-muted mb-3 px-1">Category</p>
+          <fieldset className="mt-6 mb-8">
+            <legend className={`text-sm font-medium mb-3 ${muted}`}>What it speaks to</legend>
             <div className="flex flex-wrap gap-2">
-              {CATEGORIES.map(cat => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                    selectedCategory === cat 
-                      ? 'bg-brand-amber text-black' 
-                      : 'bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 text-brand-text-muted hover:text-brand-light-text dark:hover:text-white'
-                  }`}
-                >
-                  {cat}
-                </button>
+              {CATEGORIES.map(({ id, label, icon: Icon }) => (
+                <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)} className={chip(category === id)}><Icon className="w-4 h-4" /> {label}</button>
               ))}
             </div>
-          </div>
+          </fieldset>
 
-          {/* Text Input Area */}
-          <div className="flex-1 flex flex-col mb-8 min-h-[200px]">
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Speak truth over your life..."
-              className="flex-1 w-full bg-transparent text-xl md:text-2xl font-serif text-brand-light-text dark:text-white placeholder:text-brand-text-muted/50 focus:outline-none resize-none"
+          <label className="block">
+            <span className={`block text-sm font-medium mb-2 ${muted}`}>Name (optional)</span>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={60}
+              className={`w-full h-12 px-4 rounded-xl text-base bg-brand-light-surface dark:bg-brand-surface ${strong} ${focusRing}`}
             />
-          </div>
-
-          {/* Save Button */}
-          <button
-            onClick={handleSave}
-            disabled={!text.trim()}
-            className="w-full bg-brand-amber text-black font-semibold py-4 rounded-full shadow-[0_0_20px_rgba(201,117,43,0.3)] hover:scale-[1.02] transition-all disabled:opacity-50 disabled:hover:scale-100 disabled:shadow-none mt-auto"
-          >
-            Save & Generate in My Voice
-          </button>
-        </div>
-      </main>
+          </label>
+        </main>
+      </form>
     </div>
   );
 }
