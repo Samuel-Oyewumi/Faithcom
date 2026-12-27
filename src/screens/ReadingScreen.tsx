@@ -569,14 +569,23 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
   return (
     <div className="min-h-screen bg-brand-light-bg dark:bg-brand-bg flex flex-col pb-6 relative">
       {/* Header */}
-      <header className="flex justify-between items-center p-6 pb-2">
+      <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-6 pt-4 pb-1 [&>:first-child]:justify-self-start">
         <button onClick={() => onNavigate('home')} className="text-brand-gold p-1 -ml-1">
           <ChevronLeft className="w-6 h-6" />
         </button>
         
-        <h1 className="text-xl font-serif text-brand-gold">Faithcom</h1>
+        <h1 className="min-w-0">
+          <button
+            onClick={() => setShowBookPicker(true)}
+            title="Choose a book and chapter"
+            className="flex items-center gap-1.5 min-h-11 max-w-full text-xl font-serif text-brand-light-text dark:text-white"
+          >
+            <span className="truncate">{currentBook ? `${currentBook.name} ${currentChapter}` : 'Psalm 23'}</span>
+            <ChevronDown className="w-4 h-4 shrink-0 text-brand-gold" />
+          </button>
+        </h1>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 justify-self-end">
           <button onClick={() => setShowNotesModal(true)} className="text-brand-gold p-1">
             <PenTool className="w-5 h-5" />
           </button>
@@ -586,39 +595,28 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         </div>
       </header>
 
-      {/* Selectors */}
-      <div className="flex justify-center mb-4 mt-2">
-        <div className="flex items-center bg-brand-light-surface dark:bg-brand-surface border border-slate-200 dark:border-slate-800 rounded-full px-1 py-1">
-          <button 
-            onClick={() => setShowVersionPicker(true)}
-            className="flex items-center gap-1 text-brand-gold text-[11px] font-medium px-3 py-1 rounded-full hover:bg-slate-200 dark:bg-slate-800 transition-colors whitespace-nowrap"
-          >
-            {currentVersion ? currentVersion.abbreviation : getBibleVersion().abbreviation} <ChevronDown className="w-3 h-3" />
-          </button>
-          <div className="w-[1px] h-3 bg-slate-200 dark:bg-slate-800 mx-0.5"></div>
-          <button 
-            onClick={() => setShowBookPicker(true)}
-            className="flex items-center gap-1 text-brand-light-text dark:text-white text-[11px] font-medium px-3 py-1 rounded-full hover:bg-slate-200 dark:bg-slate-800 transition-colors whitespace-nowrap"
-          >
-            {currentBook ? `${currentBook.name} ${currentChapter}` : 'Psalm 23'} <ChevronDown className="w-3 h-3" />
-          </button>
-        </div>
-      </div>
-
       <main className="flex-1 px-6 flex flex-col items-center min-h-0">
-        {/* Mode Toggle */}
-        <div className="flex justify-center gap-2 mb-6 shrink-0">
-          <button 
-            onClick={() => setIsReadingMode(true)}
-            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap ${isReadingMode ? 'bg-brand-light-surface dark:bg-brand-surface border border-brand-gold text-brand-gold' : 'border border-transparent text-brand-text-muted hover:text-brand-light-text dark:text-white'}`}
+        {/* Read or listen, and which Bible */}
+        <div className="w-full max-w-md flex items-center justify-between mb-3 shrink-0">
+          <div role="group" aria-label="Read or listen" className="flex -ml-3">
+            {([['Read', BookOpen, true], ['Listen', Headphones, false]] as const).map(([label, Icon, reading]) => (
+              <button
+                key={label}
+                aria-pressed={isReadingMode === reading}
+                onClick={() => setIsReadingMode(reading)}
+                className={`flex items-center gap-2 min-h-11 px-3 text-sm font-medium transition-colors ${isReadingMode === reading ? 'text-brand-light-text dark:text-white' : 'text-slate-600 dark:text-brand-text-muted hover:text-brand-light-text dark:hover:text-white'}`}
+              >
+                <Icon className={`w-4 h-4 ${isReadingMode === reading ? 'text-brand-gold' : ''}`} />
+                <span className={`py-1 border-b-2 ${isReadingMode === reading ? 'border-brand-gold' : 'border-transparent'}`}>{label}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => setShowVersionPicker(true)}
+            title="Choose a Bible version"
+            className="flex items-center gap-1.5 min-h-11 text-sm font-medium text-brand-light-text dark:text-white"
           >
-            <BookOpen className="w-3.5 h-3.5" /> Reading Mode
-          </button>
-          <button 
-            onClick={() => setIsReadingMode(false)}
-            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap ${!isReadingMode ? 'bg-brand-light-surface dark:bg-brand-surface border border-brand-gold text-brand-gold' : 'border border-transparent text-brand-text-muted hover:text-brand-light-text dark:text-white'}`}
-          >
-            <Headphones className="w-3.5 h-3.5" /> Listening Mode
+            {currentVersion ? currentVersion.abbreviation : getBibleVersion().abbreviation} <ChevronDown className="w-4 h-4 text-brand-gold" />
           </button>
         </div>
 
