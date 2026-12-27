@@ -32,6 +32,11 @@ test('the spoken words never change in any style', () => {
   }
 });
 
+test('bold and intense use short cues and leave no gaps to fill', () => {
+  assert.equal(directText(VERSES[2], 'bold'), '[confident] I am full of power by the Spirit of God. [confident] I walk in victory!');
+  for (const style of ['bold', 'intense'] as const) assert.ok(!directText(VERSES[2], style).includes('break]'));
+});
+
 test('words in square brackets are still spoken', () => {
   assert.equal(directText('hath not the Father: [but] he that acknowledgeth', 'natural'), 'hath not the Father: but he that acknowledgeth');
 });

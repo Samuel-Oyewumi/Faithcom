@@ -55,11 +55,9 @@ export function directText(text: string, style: Delivery): string {
   const clean = text.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
   if (style === 'natural' || !clean) return clean;
   const sentences = clean.split(/(?<=[.!?]["'\u201d\u2019]*)\s+/);
-  if (style === 'bold') {
-    return sentences.map((s) => `[confident, declaring with conviction] ${s}`).join(' [break] ');
-  }
-  if (style === 'intense') {
-    return sentences.map((s) => `[deep, intense, declaring with full authority and power] ${s}`).join(' [break] ');
-  }
+  // Short cues from Fish's own list and no added breaks: with a described scene ("declaring with
+  // conviction") and gaps to fill, listeners heard thumps like a hand on a table
+  if (style === 'bold') return sentences.map((s) => `[confident] ${s}`).join(' ');
+  if (style === 'intense') return sentences.map((s) => `[very confident][determined] ${s}`).join(' ');
   return sentences.map((s) => `[calm, slow and reverent, like a quiet prayer] ${addBreaks(s)}`).join(' [long-break] ');
 }
