@@ -13,6 +13,7 @@ import { BookPicker } from '../components/BookPicker';
 import { pictureFor } from '../lib/scenes';
 import { useBack } from '../lib/back';
 import { storyAt } from '../lib/stories';
+import { motionFor } from '../lib/motion';
 import { loadStress, MAX_STRESSED, saveStress, toggleWord } from '../lib/stress';
 import { asVoiceStyle, VoiceStyle } from '../lib/voiceStyle';
 import { addActivity } from '../lib/activity';
@@ -20,11 +21,12 @@ import { readingHandoff } from '../lib/dailyVerse';
 import { neighbourChapter, readingTitle } from '../lib/chapters';
 import { countSaved, getVoiceAudio, VoiceRequest } from '../lib/offline';
 import { getBibleVersion, saveBibleVersion } from '../lib/bibleVersion';
+import { problemText } from '../lib/api';
 
 // Verses are synthesized one at a time: playback starts as soon as the first verse is
 // ready (~2s) while the next few are prepared in the background. Fish Audio allows
 // 5 concurrent requests on pay-as-you-go, so we keep at most 4 in flight.
-const PREFETCH_AHEAD = 3;
+const PREFETCH_AHEAD = 8; // enough that a dropped connection is put right before its verse is due
 
 const NOT_SAVED = 'This could not be loaded. It is not saved on this device yet, so it needs the internet.';
 
@@ -36,7 +38,11 @@ interface ReadingScreenProps {
 }
 
 const STORY_PICTURES = import.meta.glob<string>('../pictures/*/*.jpg', { eager: true, query: '?url', import: 'default' });
-const storyPicture = (book: string, chapter: number, verse: number) => STORY_PICTURES[`../pictures/${book.toLowerCase()}/${storyAt(book, chapter, verse)}.jpg`];
+const storyPicture = (book: string, chapter: number, verse: number) => {
+  const name = storyAt(book, chapter, verse);
+  const url = STORY_PICTURES[`../pictures/${book.toLowerCase()}/${name}.jpg`];
+  return url ? { url, motion: motionFor(name!) } : undefined;
+};
 
 interface Segment {
   text: string;
@@ -199,7 +205,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
         }
       } catch (e) {
         console.error(e);
-        setError("Failed to connect to Bible API.");
+        setError(NOT_SAVED);
         setVerses(fallbackSegments);
         setIsLoading(false);
       }
@@ -427,7 +433,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       if (token !== playTokenRef.current) return;
       console.error(e);
       setIsPlaying(false);
-      alert('This verse is not saved on this device yet, and your voice could not be made for it. Check your internet connection and try again.');
+      alert(problemText(e, 'This verse could not be played. Check your internet connection and try again.'));
     } finally {
       if (token === playTokenRef.current) setIsGeneratingTTS(false);
     }
@@ -502,6 +508,21 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
 
   const previousChapter = currentBook && neighbourChapter(books, currentBook.id, currentChapter, -1);
   const nextChapter = currentBook && neighbourChapter(books, currentBook.id, currentChapter, 1);
+
+  // Near the end, get the start of the next chapter ready, so that the voice carries straight on
+  const nearEnd = isPlaying && !isLooping && repeatVerse === null && verses.length > 0 && currentIndex >= verses.length - 3;
+  useEffect(() => {
+    if (!nearEnd || !nextChapter || !currentVersion) return;
+    const { book, chapter } = nextChapter;
+    const key = `${currentVersion.id}_${book.id}_${chapter}`;
+    const say = (text: string, contentId: string) => getVoiceAudio({ ...getVoice(), text, contentId, style: voiceStyleRef.current, stress: stressMap[contentId] });
+    bibleProvider.getChapter(currentVersion.id, book.id, chapter)
+      .then((next) => Promise.all([
+        say(readingTitle(book, chapter), `${key}_title`),
+        ...next.slice(0, 3).map((v) => say(v.text, `${key}_v${v.number}`)),
+      ]))
+      .catch(() => {}); // it is asked for again when the chapter opens
+  }, [nearEnd, chapterKey]);
 
   const goToChapter = (target: typeof nextChapter) => {
     if (!target) return;
@@ -660,7 +681,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       downloadBlob(blob, `${safeFileName(`${currentBook?.name ?? 'Psalm'} ${currentChapter}`)}-mix.mp3`);
     } catch (e) {
       console.error(e);
-      alert('Could not prepare the mix. Please try again.');
+      alert(problemText(e, 'Could not prepare the mix. Please try again.'));
     } finally {
       setDownloadStatus(null);
     }
@@ -706,7 +727,7 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     } catch (e) {
       if (token !== saveTokenRef.current) return;
       console.error(e);
-      alert('The whole chapter could not be saved. Check your internet connection and try again. Verses already saved are kept.');
+      alert(`${problemText(e, 'The whole chapter could not be saved. Check your internet connection and try again.')} Verses already saved are kept.`);
     }
     if (token === saveTokenRef.current) stopSaving();
   };

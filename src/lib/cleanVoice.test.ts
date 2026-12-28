@@ -41,6 +41,16 @@ test('knocks in the pauses are taken out', () => {
   assert.ok(loudest(samples, 4.15, 4.4) < 0.01);
 });
 
+test('a longer thump that rings on is taken out, a short word is not', () => {
+  const dirty = recording();
+  for (let i = 0; i < at(0.25); i++) dirty[at(2.12) + i] += 0.5 * Math.exp(-i / at(0.04)) * Math.sin((2 * Math.PI * 110 * i) / SR);
+  for (let i = 0; i < at(0.2); i++) dirty[at(4.15) + i] += 0.2 * Math.sin((Math.PI * i) / at(0.2)) * Math.sin((2 * Math.PI * 140 * i) / SR);
+  const { samples, knocks } = cleanVoice(dirty, SR);
+  assert.equal(knocks, 1);
+  assert.ok(loudest(samples, 2.1, 2.4) < 0.02, String(loudest(samples, 2.1, 2.4)));
+  assert.ok(loudest(samples, 4.2, 4.3) > 0.17);
+});
+
 test('the voice itself is left alone', () => {
   const clean = recording();
   const { samples, knocks } = cleanVoice(clean, SR);

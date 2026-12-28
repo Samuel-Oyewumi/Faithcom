@@ -1,7 +1,8 @@
 // Keeps what has been made or opened on this device, so that it works again without internet:
 // every recording of the listener's voice, and the Bible text they have opened.
+import { tidyReading } from './tidyReading';
 import { Delivery, directText } from './voiceStyle';
-import { apiUrl } from './api';
+import { askVoiceServer } from './api';
 
 export interface VoiceRequest {
   endpoint: string;
@@ -62,9 +63,20 @@ const toDataUri = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-/** A recording as a data URI: the saved one if there is one, otherwise newly made and saved. */
-export async function getVoiceAudio(r: VoiceRequest): Promise<string> {
+const making = new Map<string, Promise<string>>(); // asked for twice at once: made, and paid for, only once
+
+/** A recording as a data URI: the saved one if there is one, otherwise newly made and saved. Knocks are taken out. */
+export function getVoiceAudio(r: VoiceRequest): Promise<string> {
   const key = voiceKey(r);
+  let request = making.get(key);
+  if (!request) {
+    request = findOrMake(r, key).then(tidyReading).finally(() => making.delete(key));
+    making.set(key, request);
+  }
+  return request;
+}
+
+async function findOrMake(r: VoiceRequest, key: string): Promise<string> {
   try {
     const saved = await read<Blob | undefined>('voice', (s) => s.get(key));
     if (saved) return await toDataUri(saved);
@@ -72,9 +84,7 @@ export async function getVoiceAudio(r: VoiceRequest): Promise<string> {
     console.error('Could not look for a saved recording', e);
   }
   const { endpoint, ...body } = r;
-  const res = await fetch(apiUrl(endpoint), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error('Failed to generate TTS');
-  const src: string = (await res.json()).audioBase64;
+  const src: string = (await askVoiceServer(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).audioBase64;
   try {
     const blob = await (await fetch(src)).blob();
     await write('voice', (s) => s.put(blob, key));

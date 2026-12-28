@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { partNumbers } from '../lib/motion';
 import { fragmentFor, Picture, Scene, VERTEX } from '../lib/scenes';
 
 const FRAME_MS = 1000 / 30;
@@ -11,10 +12,10 @@ const FADE_S = 1.2;
 const failed = new Set<string>(); // photographs that could not be loaded: their drawn scene is used
 
 const photoOf = (p: Picture) => (p.photo && !failed.has(p.photo.url) ? p.photo : undefined);
-const kindOf = (p: Picture) => (photoOf(p) ? 'photo' : p.scene);
+const kindOf = (p: Picture) => (photoOf(p) ? (photoOf(p)!.motion ? 'story' : 'photo') : p.scene);
 const keyOf = (p: Picture) => photoOf(p)?.url ?? `${p.scene} ${p.view}`;
 
-function build(gl: WebGLRenderingContext, scene: Scene | 'photo') {
+function build(gl: WebGLRenderingContext, scene: Scene | 'photo' | 'story') {
   const program = gl.createProgram()!;
   for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragmentFor(scene)]] as const) {
     const shader = gl.createShader(type)!;
@@ -91,6 +92,22 @@ export function MovingScene({ picture }: { picture: Picture }) {
         gl.uniform1f(drawn.skyLight, photo.skyLight ?? 0.56);
         gl.uniform2f(drawn.flame, photo.flame?.[0] ?? 0, photo.flame?.[1] ?? 0);
         gl.uniform1f(drawn.night, photo.night ? 1 : 0);
+        const { motion } = photo;
+        if (motion) {
+          const set = (name: string) => gl.getUniformLocation(drawn!.program, name);
+          const { where, how } = partNumbers(motion);
+          const rise = new Float32Array(8);
+          motion.rise?.slice(0, 2).forEach((spot, i) => rise.set(spot, i * 4));
+          gl.uniform4fv(set('uWhere'), where);
+          gl.uniform4fv(set('uHow'), how);
+          gl.uniform4fv(set('uRise'), rise);
+          gl.uniform2f(drawn.water, motion.water?.[0] ?? 0, motion.water?.[1] ?? 0);
+          gl.uniform2f(drawn.flame, motion.flame?.[0] ?? 0, motion.flame?.[1] ?? 0);
+          gl.uniform1f(set('uClouds'), motion.clouds ?? 0);
+          gl.uniform1f(set('uStars'), motion.stars ?? 0);
+          gl.uniform1f(set('uDrops'), motion.rain ? 1 : 0);
+          gl.uniform1f(set('uSpecks'), motion.specks ? 1 : 0);
+        }
       }
       shown = next;
     };

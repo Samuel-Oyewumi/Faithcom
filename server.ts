@@ -139,7 +139,7 @@ function getFishApiKey(): string | undefined {
 
 // Retry a request on transient failures: network errors/timeouts, 429 and 5xx.
 // Client errors (bad key, bad input) fail immediately.
-async function withRetries<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+async function withRetries<T>(fn: () => Promise<T>, attempts = 5): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await fn();
@@ -147,7 +147,7 @@ async function withRetries<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
       const status = error.response?.status;
       const transient = !error.response || status === 429 || status >= 500;
       if (!transient || attempt >= attempts) throw error;
-      const delayMs = 1000 * attempt;
+      const delayMs = error.response ? 1000 * attempt : 250 * attempt; // a dropped connection can be tried again at once
       console.warn(`Fish Audio request failed (${status ?? error.code ?? error.message}); retrying in ${delayMs}ms (attempt ${attempt + 1}/${attempts})`);
       await new Promise((r) => setTimeout(r, delayMs));
     }

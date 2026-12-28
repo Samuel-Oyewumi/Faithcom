@@ -23,5 +23,6 @@ export interface BibleProvider {
   getVersions(): Promise<BibleVersion[]>;
   getBooks(versionId: string): Promise<BibleBook[]>;
   getChapter(versionId: string, bookId: string, chapter: number): Promise<BibleVerse[]>;
-  searchVerses(versionId: string, query: string): Promise<SearchResult>;
+  /** onDownload is told how many megabytes have arrived, when the Bible has to be downloaded first. */
+  searchVerses(versionId: string, query: string, onDownload?: (megabytes: number) => void): Promise<SearchResult>;
 }

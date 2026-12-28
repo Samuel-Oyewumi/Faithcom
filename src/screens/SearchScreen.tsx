@@ -4,6 +4,7 @@ import { ScreenType } from '../types';
 import { bibleProvider } from '../lib/bibleProvider';
 import { readingHandoff, verseLabel } from '../lib/dailyVerse';
 import type { SearchResult } from '../lib/search';
+import { problemText } from '../lib/api';
 import { getBibleVersion } from '../lib/bibleVersion';
 import { addSearch, getSearchHistory, removeSearch } from '../lib/searchHistory';
 
@@ -15,6 +16,7 @@ export function SearchScreen({ onNavigate }: SearchScreenProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult>({ verses: [], total: 0, closest: false });
   const [isSearching, setIsSearching] = useState(false);
+  const [downloaded, setDownloaded] = useState<number | null>(null); // megabytes, while a Bible is downloading
   const [error, setError] = useState('');
   const [searched, setSearched] = useState(''); // the words the results are for
   const [history, setHistory] = useState(getSearchHistory);
@@ -24,13 +26,14 @@ export function SearchScreen({ onNavigate }: SearchScreenProps) {
 
     setIsSearching(true);
     setError('');
+    setDownloaded(null);
 
     try {
-      setResults(await bibleProvider.searchVerses(getBibleVersion().id, words));
+      setResults(await bibleProvider.searchVerses(getBibleVersion().id, words, setDownloaded));
       setSearched(words.trim());
       setHistory(addSearch(words));
     } catch (err) {
-      setError('Search could not load the Bible. Check your connection and try again.');
+      setError(problemText(err, 'Search did not work this time. Try again. If it keeps happening, close the app and open it again.'));
     } finally {
       setIsSearching(false);
     }
@@ -64,7 +67,14 @@ export function SearchScreen({ onNavigate }: SearchScreenProps) {
           {isSearching ? (
             <div role="status" className="flex flex-col items-center gap-3 py-12 text-slate-600 dark:text-brand-text-muted">
               <Loader2 className="w-8 h-8 text-brand-gold animate-spin" />
-              <p>Searching the whole Bible</p>
+              {downloaded === null ? (
+                <p>Searching the whole Bible</p>
+              ) : (
+                <div className="text-center">
+                  <p className="font-medium text-brand-light-text dark:text-white">Downloading the {getBibleVersion().name}</p>
+                  <p className="mt-1 text-sm">{downloaded.toFixed(1)} MB so far. This happens once, then search works without internet.</p>
+                </div>
+              )}
             </div>
           ) : error ? (
             <div role="alert" className="text-red-700 dark:text-red-400 text-center py-8">{error}</div>

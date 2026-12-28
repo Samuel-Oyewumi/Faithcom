@@ -1,9 +1,10 @@
-// Tidies a voice recording before it is cloned. The cloned voice copies everything it is given,
+// Tidies a voice recording before it is cloned, and each reading before it is played. The cloned voice copies everything it is given,
 // so a knock on the table in the recording comes back as knocks in every reading.
 
 const FRAME_S = 0.01;
 const JOIN = 6; // frames of quiet inside a word ("st-op") that do not end it
 const KNOCK_MAX = 11; // a knock is shorter than this many frames; spoken words are longer
+const THUMP_MAX = 28; // a thump may ring on for longer, but it starts at its loudest and only dies away
 const KNOCK_APART = 14; // ... and stands by itself, with this much quiet on both sides
 const KNOCK_LEVEL = 0.15; // quieter than this next to the voice, or hardly above the room, may be part of a word: leave it
 const PAUSE_GAIN = 0.2; // room noise between phrases is turned down, not cut dead
@@ -27,6 +28,15 @@ function removeRumble(samples: Float32Array, sampleRate: number): Float32Array {
     x2 = x1; x1 = x; y2 = y1; y1 = y;
   }
   return out;
+}
+
+/** Loudest at once, then nothing but fading: no spoken word does that. */
+function isThump(levels: Float32Array): boolean {
+  if (levels.length >= THUMP_MAX) return false;
+  const top = levels.indexOf(levels.reduce((a, b) => Math.max(a, b), 0));
+  const third = Math.ceil(levels.length / 3);
+  const sum = (from: number, to?: number) => levels.subarray(from, to).reduce((a, b) => a + b * b, 0);
+  return top <= 2 && sum(third) < sum(0, third) * 0.12;
 }
 
 export interface CleanResult {
@@ -67,7 +77,7 @@ export function cleanVoice(input: Float32Array, sampleRate: number): CleanResult
     const before = run.from - (runs[i - 1]?.to ?? -KNOCK_APART);
     const after = (runs[i + 1]?.from ?? count + KNOCK_APART) - run.to;
     const loudest = level.subarray(run.from, run.to).reduce((a, b) => Math.max(a, b), 0);
-    if (run.to - run.from < KNOCK_MAX && before >= KNOCK_APART && after >= KNOCK_APART && loudest > Math.max(speech * KNOCK_LEVEL, threshold * 2)) {
+    if ((run.to - run.from < KNOCK_MAX || isThump(level.subarray(run.from, run.to))) && before >= KNOCK_APART && after >= KNOCK_APART && loudest > Math.max(speech * KNOCK_LEVEL, threshold * 2)) {
       knocks++;
       keep.fill(2, Math.max(0, run.from - 1), Math.min(count, run.to + 2));
     } else {

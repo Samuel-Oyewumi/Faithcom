@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ScreenType } from '../types';
 
 interface WelcomeScreenProps {
@@ -5,6 +6,8 @@ interface WelcomeScreenProps {
 }
 
 export function WelcomeScreen({ onNavigate }: WelcomeScreenProps) {
+  const [explained, setExplained] = useState(false);
+
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-brand-light-bg dark:bg-brand-bg relative overflow-hidden">
       {/* Background Star/Dust effect representation */}
@@ -24,13 +27,18 @@ export function WelcomeScreen({ onNavigate }: WelcomeScreenProps) {
           Get Started
         </button>
 
-        {/* No real accounts yet: returning users just re-enter their name */}
+        {/* No real accounts yet, so say so rather than seem to sign in */}
         <button
           type="button"
-          onClick={() => onNavigate('signin')}
+          onClick={() => setExplained(true)}
           className="text-sm text-brand-text-muted hover:text-black dark:hover:text-white transition-colors">
-          I already have an account / Sign in
+          I already use FaithCom
         </button>
+        {explained && (
+          <p role="status" className="mt-4 text-sm text-slate-600 dark:text-brand-text-muted">
+            FaithCom does not have accounts yet. Your voice and confessions stay on the phone or browser where you made them. To use this one, tap Get Started and record your voice here.
+          </p>
+        )}
       </div>
     </div>
   );

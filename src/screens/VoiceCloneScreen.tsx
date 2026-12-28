@@ -3,7 +3,7 @@ import { X, Mic, Square, Loader2, Check, RotateCcw, Play, Pause, Lock, ChevronRi
 import { ScreenType } from '../types';
 import { cleanVoice } from '../lib/cleanVoice';
 import { encodeWav } from '../lib/wav';
-import { apiUrl } from '../lib/api';
+import { askVoiceServer, problemText } from '../lib/api';
 
 interface VoiceCloneScreenProps {
   onNavigate: (screen: ScreenType) => void;
@@ -319,21 +319,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
       }
 
       const endpoint = provider === 'fish' ? '/api/voice/clone-fish' : '/api/voice/clone';
-      const response = await fetch(apiUrl(endpoint), {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        let errMsg = 'Failed to upload voice';
-        try {
-           const errData = await response.json();
-           if (errData.error) errMsg = errData.error;
-        } catch (e) {}
-        throw new Error(errMsg);
-      }
-
-      const data = await response.json();
+      const data = await askVoiceServer(endpoint, { method: 'POST', body: formData });
       if (data.voice_id) {
         if (provider === 'fish') {
           localStorage.setItem('faithcom-fish-voice-id', data.voice_id);
@@ -347,7 +333,7 @@ export function VoiceCloneScreen({ onNavigate }: VoiceCloneScreenProps) {
       }
     } catch (error: any) {
       console.error('Error uploading voice:', error);
-      alert(error.message || 'Failed to clone voice. Please try again.');
+      alert(problemText(error, 'Your voice could not be copied. Please try again.'));
     } finally {
       setIsUploading(false);
     }

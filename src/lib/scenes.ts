@@ -1,6 +1,8 @@
 // Moving scenes for the Watch view. They are drawn by the graphics card as they play, so there
 // are no video files to download and they never visibly loop.
 
+import { Motion, STORY_SHADER } from './motion';
+
 export type Scene = 'night' | 'rain' | 'wind' | 'fire' | 'dawn';
 
 const EVERY: Scene[] = ['night', 'dawn', 'wind', 'rain', 'fire'];
@@ -35,6 +37,8 @@ export interface Photo {
   dry?: boolean;
   /** No weather, and in the rain or wind only when the words ask for it. */
   indoors?: boolean;
+  /** A drawn story picture, and how it moves. */
+  motion?: Motion;
   /** A small flame that flickers, measured from the left and the foot. */
   flame?: [number, number];
 }
@@ -88,9 +92,9 @@ function photoFor(ambience: string, chapter: number, verseIndex: number, verses:
  * The picture for a verse: its story picture if there is one, or else a photograph, with the drawn scene
  * to use if that cannot be loaded. The fire is always drawn.
  */
-export function pictureFor(ambience: string, chapter: number, verseIndex: number, verses: { text: string }[] = [], story?: string): Picture {
+export function pictureFor(ambience: string, chapter: number, verseIndex: number, verses: { text: string }[] = [], story?: { url: string; motion: Motion }): Picture {
   const drawn = drawnFor(ambience, chapter, verseIndex);
-  if (story) return { ...drawn, photo: { url: story, words: /$^/, shape: TALL, sky: 1 } }; // it has its own weather
+  if (story) return { ...drawn, photo: { ...story, words: /$^/, shape: TALL, sky: 1 } }; // it has its own weather
   if (ambience === 'fire') return drawn;
   const photo = photoFor(ambience, chapter, verseIndex, verses);
   return { ...drawn, photo, weather: !photo.indoors && (ambience === 'rain' || ambience === 'wind') ? ambience : undefined };
@@ -346,4 +350,4 @@ vec3 scene(vec2 uv, vec2 p) {
 }`,
 };
 
-export const fragmentFor = (scene: Scene | 'photo') => COMMON + STORM + (scene === 'photo' ? PHOTO : BODY[scene]) + MAIN;
+export const fragmentFor = (scene: Scene | 'photo' | 'story') => COMMON + STORM + (scene === 'photo' ? PHOTO : scene === 'story' ? STORY_SHADER : BODY[scene]) + MAIN;

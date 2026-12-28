@@ -1,3 +1,4 @@
+import { problemText } from './api';
 import { useEffect, useRef, useState } from 'react';
 import { unlockAudioElement, isUnlockClip } from './audioUnlock';
 import { backgroundPlayer, buildMixMp3, downloadBlob, loadMixSettings, saveMixSettings, safeFileName, MixSettings } from './audioMix';
@@ -68,6 +69,7 @@ export function useConfessionPlayer() {
   const [active, setActive] = useState<Confession | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [problem, setProblem] = useState<Problem>(null);
+  const [reason, setReason] = useState(''); // what went wrong, when the voice server could tell
   const [progress, setProgress] = useState(0); // 0..1 through the current repeat
   const [done, setDone] = useState(0);
   const [saidToday, setSaidToday] = useState(getSaidToday);
@@ -198,6 +200,7 @@ export function useConfessionPlayer() {
       if (generation !== generationRef.current) return;
       console.error(e);
       setPhase('idle');
+      setReason(problemText(e, ''));
       setProblem('failed');
     }
   };
@@ -298,6 +301,7 @@ export function useConfessionPlayer() {
       downloadBlob(blob, `${safeFileName(confessionName(active))}-x${repeatCount}.mp3`);
     } catch (e) {
       console.error(e);
+      setReason(problemText(e, ''));
       setProblem('download');
     } finally {
       setDownloadStatus(null);
@@ -306,7 +310,7 @@ export function useConfessionPlayer() {
 
   return {
     audioProps: { ref: audioRef, onTimeUpdate, onEnded },
-    active, phase, playing, problem, progress, done, saidToday,
+    active, phase, playing, problem, reason, progress, done, saidToday,
     open, start, toggle, stop, download, downloadStatus,
     repeatCount, setRepeatCount, untilStopped, setUntilStopped,
     pauseSeconds, setPauseSeconds, myTurn, setMyTurn, buildUp, setBuildUp,
