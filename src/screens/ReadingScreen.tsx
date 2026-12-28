@@ -28,6 +28,14 @@ import { problemText } from '../lib/api';
 // 5 concurrent requests on pay-as-you-go, so we keep at most 4 in flight.
 const PREFETCH_AHEAD = 8; // enough that a dropped connection is put right before its verse is due
 
+const CHAPTER_PAUSE = 3; // seconds of quiet between one chapter and the next
+
+/** The two small icons after the verse being read. The tap area reaches above and below them. */
+const verseIcon = (on: boolean) =>
+  `relative before:absolute before:-inset-y-2.5 before:inset-x-0 w-7 h-6 inline-flex items-center justify-center transition-colors ${on
+    ? 'text-brand-gold-dark dark:text-brand-gold'
+    : 'text-slate-500 dark:text-slate-400'}`;
+
 const NOT_SAVED = 'This could not be loaded. It is not saved on this device yet, so it needs the internet.';
 
 // Rough reading length of a verse, used until its real audio length is known
@@ -633,7 +641,11 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
     } else if (isLooping) {
       playAfterPause(0);
     } else if (nextChapter) {
-      goToChapter(nextChapter); // reads on until stopped, by hand or by the sleep timer
+      // Reads on until stopped, by hand or by the sleep timer
+      const token = playTokenRef.current;
+      setTimeout(() => {
+        if (token === playTokenRef.current) goToChapter(nextChapter);
+      }, CHAPTER_PAUSE * 1000);
     } else {
       playTokenRef.current++;
       announcedRef.current = false; // reading it again starts with the place again
@@ -853,15 +865,15 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                       <sup className={`text-xs mr-2 ${isActive ? 'text-brand-gold' : 'text-brand-text-muted'}`}>{segment.number}</sup>
                       {verseWords(segment, index)}
                       {isActive && (
-                        <span className="whitespace-nowrap">
+                        <span className="ml-1.5 inline-flex align-middle whitespace-nowrap">
                           <button
                             type="button"
                             aria-label={repeatLabel}
                             title={repeatLabel}
                             onClick={(e) => { e.stopPropagation(); cycleRepeat(); }}
-                            className={`w-11 h-11 -my-3 ml-1 align-middle inline-flex items-center justify-center rounded-full transition-colors ${repeatOn ? 'text-brand-gold' : 'text-slate-600 dark:text-brand-text-muted'}`}
+                            className={verseIcon(repeatOn)}
                           >
-                            <span className={`w-8 h-8 inline-flex items-center justify-center rounded-full ${repeatOn ? 'bg-brand-gold text-black' : ''}`}><RepeatIcon className="w-5 h-5" /></span>
+                            <RepeatIcon className="w-4 h-4" strokeWidth={repeatOn ? 2.75 : 2} />
                           </button>
                           <button
                             type="button"
@@ -869,9 +881,9 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
                             aria-pressed={stressing === index}
                             title="Stress words"
                             onClick={(e) => { e.stopPropagation(); openStressing(index); }}
-                            className="w-11 h-11 -my-3 align-middle inline-flex items-center justify-center rounded-full text-slate-600 dark:text-brand-text-muted"
+                            className={verseIcon(stressing === index)}
                           >
-                            <span className={`w-8 h-8 inline-flex items-center justify-center rounded-full ${stressing === index ? 'bg-brand-gold text-black' : ''}`}><Highlighter className="w-5 h-5" /></span>
+                            <Highlighter className="w-4 h-4" strokeWidth={stressing === index ? 2.75 : 2} />
                           </button>
                         </span>
                       )}
