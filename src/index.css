@@ -79,7 +79,7 @@ body {
 /* Each verse in the Watch view comes up like a slide being projected */
 @media (prefers-reduced-motion: no-preference) {
   .bottom-sheet { animation: bottom-sheet 280ms cubic-bezier(0.16, 1, 0.3, 1); }
-  @keyframes bottom-sheet { from { transform: translateY(100%); } }
+  @keyframes bottom-sheet { from { transform: translateY(calc(100% + 2rem)); } }
   .watch-verse { animation: watch-verse 1100ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
   @keyframes watch-verse { from { opacity: 0; filter: blur(8px); transform: translateY(10px); } }
 }

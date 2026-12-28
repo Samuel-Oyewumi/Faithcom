@@ -611,6 +611,8 @@ export function ReadingScreen({ onNavigate }: ReadingScreenProps) {
       playAfterPause(currentIndex + 1);
     } else if (isLooping) {
       playAfterPause(0);
+    } else if (nextChapter) {
+      goToChapter(nextChapter); // reads on until stopped, by hand or by the sleep timer
     } else {
       playTokenRef.current++;
       announcedRef.current = false; // reading it again starts with the place again

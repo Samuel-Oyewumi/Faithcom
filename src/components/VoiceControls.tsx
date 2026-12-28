@@ -1,4 +1,5 @@
 import { VOICE_STYLES, VoiceStyle } from '../lib/voiceStyle';
+import { PercentInput } from './PercentInput';
 
 interface VoiceControlsProps {
   /** null when no single style is in use (a confession that builds up). */
@@ -41,13 +42,12 @@ export function VoiceControls({ style, onStyleChange, speed, onSpeedChange, volu
           type="range"
           min={0}
           max={200}
-          step={5}
           value={Math.round(volume * 100)}
           onChange={(e) => onVolumeChange(Number(e.target.value) / 100)}
           aria-label="Voice volume"
           className={`flex-1 min-w-0 ${range}`}
         />
-        <span className="text-xs text-brand-text-muted w-10 text-right tabular-nums">{Math.round(volume * 100)}%</span>
+        <PercentInput label="Voice volume" max={200} value={Math.round(volume * 100)} onChange={(percent) => onVolumeChange(percent / 100)} />
       </label>
       <label className="flex items-center gap-3">
         <span className={label}>Speed</span>

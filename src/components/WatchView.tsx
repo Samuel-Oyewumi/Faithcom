@@ -116,7 +116,7 @@ export function WatchView({ picture, place, text, isPlaying, isPreparing, onTogg
       </div>
 
       {showSounds && (
-        <div className="relative w-full max-w-md mx-auto max-h-[55vh] overflow-y-auto scrollbar-hide bg-brand-surface rounded-t-3xl px-5 pt-2 pb-6">
+        <div className="relative w-[calc(100%-2rem)] max-w-sm mx-auto mb-4 max-h-[55vh] overflow-y-auto scrollbar-hide bg-brand-surface rounded-3xl px-5 pt-2 pb-5">
           <div className="flex justify-end">
             <button type="button" onClick={() => setShowSounds(false)} className="min-h-11 px-2 text-sm font-medium text-brand-gold">Done</button>
           </div>

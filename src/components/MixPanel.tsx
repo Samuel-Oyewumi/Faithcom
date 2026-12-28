@@ -3,6 +3,7 @@ import { Download, Loader2, Lock, Trash2, Upload } from 'lucide-react';
 import { AMBIENCE_BEDS, MUSIC_BEDS, MixSettings } from '../lib/audioMix';
 import { isApp } from '../lib/api';
 import { countUpload, isPro, uploadsLeft } from '../lib/plan';
+import { PercentInput } from './PercentInput';
 import { addOwnSound, deleteOwnSound, OwnSound, useOwnSounds } from '../lib/ownSounds';
 
 interface MixPanelProps {
@@ -97,9 +98,15 @@ export function MixPanel({ settings, onChange, onDownload, onUpgrade, downloadSt
           onChange={(e) => onChange({ ...settings, [volKey]: Number(e.target.value) / 100 })}
           disabled={settings[idKey] === 'none'}
           aria-label={`${label} volume`}
-          className={`w-28 ${accentCls} disabled:opacity-40`}
+          className={`w-20 ${accentCls} disabled:opacity-40`}
         />
-        <span className="text-xs text-brand-text-muted w-8 text-right">{Math.round(settings[volKey] * 100)}%</span>
+        <PercentInput
+          label={`${label} volume`}
+          max={100}
+          value={Math.round(settings[volKey] * 100)}
+          onChange={(percent) => onChange({ ...settings, [volKey]: percent / 100 })}
+          disabled={settings[idKey] === 'none'}
+        />
       </div>
     </div>
   );
