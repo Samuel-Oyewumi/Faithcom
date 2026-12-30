@@ -63,7 +63,7 @@ Constraints:
 
 - Functionality first, with a simple interface that leaves little to adjust.
 - API keys stay in `.env`, never in code or logs.
-- There are no real accounts yet. The name, confessions and settings are stored in the user's browser.
+- Accounts are optional and use Google sign-in through Supabase (`src/lib/account.ts`, `supabase/setup.sql`). An account keeps the name, confessions, notes, bookmarks, counts, settings and voice link. Recordings, own sounds and searches stay on the device. Without an account everything does.
 
 Terminology: "confession" means a faith declaration spoken aloud, not an admission of sin.
 

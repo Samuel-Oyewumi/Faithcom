@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { GoogleButton } from '../components/AccountPanel';
+import { useAccount } from '../lib/account';
 import { ScreenType } from '../types';
 
 interface WelcomeScreenProps {
@@ -6,7 +7,7 @@ interface WelcomeScreenProps {
 }
 
 export function WelcomeScreen({ onNavigate }: WelcomeScreenProps) {
-  const [explained, setExplained] = useState(false);
+  const { busy } = useAccount();
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-brand-light-bg dark:bg-brand-bg relative overflow-hidden">
@@ -20,25 +21,19 @@ export function WelcomeScreen({ onNavigate }: WelcomeScreenProps) {
           <span className="text-brand-amber">com</span>
         </div>
 
-        <button 
-          onClick={() => onNavigate('signin')}
-          className="w-full bg-brand-gold hover:bg-brand-gold-light text-black font-medium py-4 rounded-full transition-colors mb-6"
-        >
-          Get Started
-        </button>
+        <GoogleButton />
+        <p className="mt-3 mb-6 text-sm text-slate-600 dark:text-brand-text-muted">
+          Keeps your voice and confessions safe, and brings them back on a new phone.
+        </p>
 
-        {/* No real accounts yet, so say so rather than seem to sign in */}
         <button
           type="button"
-          onClick={() => setExplained(true)}
-          className="text-sm text-brand-text-muted hover:text-black dark:hover:text-white transition-colors">
-          I already use FaithCom
+          disabled={busy}
+          onClick={() => onNavigate('signin')}
+          className="min-h-11 px-4 text-sm font-medium text-brand-light-text dark:text-white hover:underline disabled:opacity-60"
+        >
+          Continue without an account
         </button>
-        {explained && (
-          <p role="status" className="mt-4 text-sm text-slate-600 dark:text-brand-text-muted">
-            FaithCom does not have accounts yet. Your voice and confessions stay on the phone or browser where you made them. To use this one, tap Get Started and record your voice here.
-          </p>
-        )}
       </div>
     </div>
   );

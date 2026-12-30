@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useRef } from 'react';
+import { Fragment, useState, useEffect, useRef } from 'react';
 import { ScreenType } from './types';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { SignInScreen } from './screens/SignInScreen';
@@ -18,11 +18,14 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { BottomNav } from './components/BottomNav';
+import { AccountNotice } from './components/AccountPanel';
+import { startAccount } from './lib/account';
 import { closeLast, visit } from './lib/back';
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<ScreenType>('welcome');
   const pages = useRef<ScreenType[]>(['welcome']); // the way back from this page
+  const [restored, setRestored] = useState(0); // counts up when the account brought something new
 
   // The phone's back button: an open panel closes first, then the previous page, then the app
   useEffect(() => {
@@ -37,7 +40,7 @@ export default function App() {
     return () => { delete window.faithcomBack; };
   }, []);
 
-  useEffect(() => {
+  const openFirst = () => {
     const name = localStorage.getItem('faithcom-user-name');
     if (name) {
       const voiceId = localStorage.getItem('faithcom-voice-id') || localStorage.getItem('faithcom-fish-voice-id');
@@ -48,6 +51,15 @@ export default function App() {
         navigateTo('clone');
       }
     }
+  };
+
+  useEffect(() => {
+    openFirst();
+    startAccount({
+      canRestore: () => ['welcome', 'home'].includes(pages.current[pages.current.length - 1]),
+      onRestored: () => setRestored((n) => n + 1),
+      onSignedIn: openFirst,
+    });
   }, []);
 
   const navigateTo = (screen: ScreenType) => {
@@ -63,7 +75,7 @@ export default function App() {
       case 'signin':
         return <SignInScreen onNavigate={navigateTo} />;
       case 'home':
-        return <HomeScreen onNavigate={navigateTo} />;
+        return <Fragment key={restored}><HomeScreen onNavigate={navigateTo} /></Fragment>;
       case 'clone':
         return <VoiceCloneScreen onNavigate={navigateTo} />;
       case 'reading':
@@ -89,6 +101,7 @@ export default function App() {
 
   return (
     <div className="bg-brand-light-bg dark:bg-brand-bg min-h-screen text-brand-light-text dark:text-white font-sans selection:bg-brand-gold/30">
+      <AccountNotice />
       {renderScreen()}
       <BottomNav currentScreen={currentScreen} onNavigate={navigateTo} />
     </div>

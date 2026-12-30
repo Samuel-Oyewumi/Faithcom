@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, CircleArrowDown, History, Mic, Server, Shield, SlidersHorizontal, Sparkles, UserCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CircleArrowDown, CloudUpload, History, Mic, Server, Shield, SlidersHorizontal, Sparkles, UserCircle } from 'lucide-react';
 import { ScreenType } from '../types';
+import { AccountPanel } from '../components/AccountPanel';
 import { BottomSheet } from '../components/BottomSheet';
 import { VoiceControls } from '../components/VoiceControls';
+import { forgetAccountHere, useAccount } from '../lib/account';
 import { getServer, isApp, saveServer } from '../lib/api';
 import { loadMixSettings, saveMixSettings } from '../lib/audioMix';
 import { clearSearchHistory, getSearchHistory } from '../lib/searchHistory';
@@ -85,6 +87,7 @@ function ReadingVoice() {
 async function deleteEverything() {
   if (!confirm('Delete your name, confessions, notes, sounds and saved recordings from this device? This cannot be undone.')) return;
   try {
+    await forgetAccountHere();
     await Promise.all([clearSavedVoice(), clearSavedText(), deleteAllOwnSounds()]);
     localStorage.clear();
     location.reload();
@@ -95,7 +98,8 @@ async function deleteEverything() {
 }
 
 export function SettingsScreen({ onNavigate }: SettingsScreenProps) {
-  const [sheet, setSheet] = useState<'voice' | 'privacy' | 'server' | null>(null);
+  const [sheet, setSheet] = useState<'voice' | 'account' | 'privacy' | 'server' | null>(null);
+  const { account } = useAccount();
   const [server, setServer] = useState(getServer);
   const [searchCount, setSearchCount] = useState(() => getSearchHistory().length);
   const [saved, setSaved] = useState({ count: 0, bytes: 0 });
@@ -118,6 +122,7 @@ export function SettingsScreen({ onNavigate }: SettingsScreenProps) {
           <Row icon={<SlidersHorizontal className={iconCls} />} label="Reading style, speed and pauses" onClick={() => setSheet('voice')} />
 
           <h2 className={heading}>You</h2>
+          <Row icon={<CloudUpload className={iconCls} />} label={!account ? 'Sign in with Google' : account.ended ? 'Account: sign in again' : 'Account'} onClick={() => setSheet('account')} />
           <Row icon={<UserCircle className={iconCls} />} label="Name and appearance" onClick={() => onNavigate('profile')} />
           <Row icon={<Sparkles className={iconCls} />} label="Faithcom Pro" onClick={() => onNavigate('subscription')} />
 
@@ -144,15 +149,16 @@ export function SettingsScreen({ onNavigate }: SettingsScreenProps) {
       </main>
 
       {sheet === 'voice' && <BottomSheet title="Reading" onClose={() => setSheet(null)}><ReadingVoice /></BottomSheet>}
+      {sheet === 'account' && <BottomSheet title="Account" onClose={() => setSheet(null)}><AccountPanel /></BottomSheet>}
       {sheet === 'privacy' && (
         <BottomSheet title="Privacy and your data" onClose={() => setSheet(null)}>
           <div className="space-y-4 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
             <p><strong className="block font-medium text-brand-light-text dark:text-white">Your voice</strong>Your recording is sent to Fish Audio, the service that makes your reading voice, and the voice is kept in Faithcom’s private account there.</p>
             <p><strong className="block font-medium text-brand-light-text dark:text-white">What you listen to</strong>The words of a verse or confession are sent to Fish Audio the first time your voice reads them.</p>
-            <p><strong className="block font-medium text-brand-light-text dark:text-white">Everything else</strong>Your name, confessions, notes, bookmarks, searches and own sounds stay on this device.</p>
+            <p><strong className="block font-medium text-brand-light-text dark:text-white">Everything else</strong>{account ? 'Your name, email, confessions, notes, bookmarks, listening counts, settings and the link to your voice are kept in your FaithCom account, at Supabase in Ireland. Searches, saved recordings and own sounds stay on this device.' : 'Your name, confessions, notes, bookmarks, searches and own sounds stay on this device. If you sign in with Google, all but the searches and sounds are also kept in your account.'}</p>
           </div>
           <button type="button" onClick={deleteEverything} className="w-full min-h-12 mt-6 rounded-xl border border-red-700/40 dark:border-red-400/40 text-sm font-medium text-red-700 dark:text-red-400">Delete everything on this device</button>
-          <p className="mt-3 text-sm text-slate-600 dark:text-brand-text-muted">This does not delete the voice kept at Fish Audio.</p>
+          <p className="mt-3 text-sm text-slate-600 dark:text-brand-text-muted">This does not delete the voice kept at Fish Audio{account ? ', or your account. To delete that too, open Account first' : ''}.</p>
         </BottomSheet>
       )}
       {sheet === 'server' && (
