@@ -1,0 +1,5 @@
+project_id = "rdhwyrozvhgocgwfatpf"
+
+# The function asks the database to check each person's sign-in (use_voice in voice.sql)
+[functions.voice]
+verify_jwt = false

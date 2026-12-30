@@ -1,11 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, CircleArrowDown, CloudUpload, History, Mic, Server, Shield, SlidersHorizontal, Sparkles, UserCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CircleArrowDown, CloudUpload, History, Mic, Shield, SlidersHorizontal, Sparkles, UserCircle } from 'lucide-react';
 import { ScreenType } from '../types';
 import { AccountPanel } from '../components/AccountPanel';
 import { BottomSheet } from '../components/BottomSheet';
 import { VoiceControls } from '../components/VoiceControls';
 import { forgetAccountHere, useAccount } from '../lib/account';
-import { getServer, isApp, saveServer } from '../lib/api';
 import { loadMixSettings, saveMixSettings } from '../lib/audioMix';
 import { clearSearchHistory, getSearchHistory } from '../lib/searchHistory';
 import { clearSavedText, clearSavedVoice, savedVoiceSize } from '../lib/offline';
@@ -98,9 +97,8 @@ async function deleteEverything() {
 }
 
 export function SettingsScreen({ onNavigate }: SettingsScreenProps) {
-  const [sheet, setSheet] = useState<'voice' | 'account' | 'privacy' | 'server' | null>(null);
+  const [sheet, setSheet] = useState<'voice' | 'account' | 'privacy' | null>(null);
   const { account } = useAccount();
-  const [server, setServer] = useState(getServer);
   const [searchCount, setSearchCount] = useState(() => getSearchHistory().length);
   const [saved, setSaved] = useState({ count: 0, bytes: 0 });
   useEffect(() => { savedVoiceSize().then(setSaved).catch((e) => console.error('Could not check what is saved', e)); }, []);
@@ -144,7 +142,6 @@ export function SettingsScreen({ onNavigate }: SettingsScreenProps) {
             onClear={() => clearSavedVoice().then(() => { forgetConfessionAudio(); setSaved({ count: 0, bytes: 0 }); }).catch((e) => { console.error(e); alert('They could not be deleted. Please try again.'); })}
           />
           <Row icon={<Shield className={iconCls} />} label="Privacy and your data" onClick={() => setSheet('privacy')} />
-          {isApp && <Row icon={<Server className={iconCls} />} label="Voice server (test version)" onClick={() => setSheet('server')} />}
         </div>
       </main>
 
@@ -159,21 +156,6 @@ export function SettingsScreen({ onNavigate }: SettingsScreenProps) {
           </div>
           <button type="button" onClick={deleteEverything} className="w-full min-h-12 mt-6 rounded-xl border border-red-700/40 dark:border-red-400/40 text-sm font-medium text-red-700 dark:text-red-400">Delete everything on this device</button>
           <p className="mt-3 text-sm text-slate-600 dark:text-brand-text-muted">This does not delete the voice kept at Fish Audio{account ? ', or your account. To delete that too, open Account first' : ''}.</p>
-        </BottomSheet>
-      )}
-      {sheet === 'server' && (
-        <BottomSheet title="Voice server" onClose={() => setSheet(null)}>
-          <label className="block text-sm text-slate-700 dark:text-slate-300">
-            The address of the computer running Faithcom, on the same Wi-Fi.
-            <input
-              type="url"
-              value={server}
-              onChange={(e) => setServer(e.target.value)}
-              onBlur={() => { saveServer(server); setServer(getServer()); }}
-              placeholder="192.168.0.3:3000"
-              className="w-full mt-3 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-base text-brand-light-text dark:text-white focus:outline-none focus:ring-1 focus:ring-brand-gold"
-            />
-          </label>
         </BottomSheet>
       )}
     </div>

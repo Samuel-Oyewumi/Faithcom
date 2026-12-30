@@ -78,7 +78,7 @@ test('the order the database returns things in does not matter', () => {
 test('signing out leaves nothing personal but keeps the rest', () => {
   store.set(NAME, 'Ada');
   store.set('faithcom-search-history', '["healing"]');
-  store.set('faithcom-server', 'http://192.168.0.3:3000');
+  store.set('faithcom-uploads', '2');
   removeSnapshot();
-  assert.deepEqual([...store.keys()], ['faithcom-server']);
+  assert.deepEqual([...store.keys()], ['faithcom-uploads']);
 });

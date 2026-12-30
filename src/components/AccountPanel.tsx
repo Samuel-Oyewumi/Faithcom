@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { deleteAccount, dismissProblem, signInWithGoogle, signOut, useAccount } from '../lib/account';
 import { problemText } from '../lib/api';
@@ -23,6 +23,38 @@ export function GoogleButton() {
       )}
       {busy ? 'Signing you in…' : 'Continue with Google'}
     </button>
+  );
+}
+
+/** Shows the page only to someone who is signed in, and asks everyone else to. */
+export function NeedsAccount({ onNotNow, children }: { onNotNow: () => void; children: ReactNode }) {
+  const { account } = useAccount();
+  if (account && !account.ended) return <>{children}</>;
+  return (
+    <main className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+      <div className="w-full max-w-sm">
+        <h1 className="text-3xl font-serif text-brand-light-text dark:text-white mb-3">Sign in to use your voice</h1>
+        <p className="mb-8 text-slate-600 dark:text-brand-text-muted">Your voice is kept in your account, so that only you can use it and it comes with you to a new phone.</p>
+        <GoogleButton />
+        <button type="button" onClick={onNotNow} className="mt-4 min-h-11 px-4 text-sm font-medium text-brand-light-text dark:text-white hover:underline">Not now</button>
+      </div>
+    </main>
+  );
+}
+
+const NOT_NOW_KEY = 'faithcom-sign-in-later';
+
+/** On Home, for people who used FaithCom before it had accounts. */
+export function SignInCard() {
+  const { account } = useAccount();
+  const [later, setLater] = useState(() => localStorage.getItem(NOT_NOW_KEY) !== null);
+  if (account ? !account.ended : later) return null;
+  return (
+    <section className="w-full max-w-md mb-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-brand-light-surface dark:bg-brand-surface p-5 text-center">
+      <p className="mb-4 text-sm text-brand-light-text dark:text-white">{account ? 'Please sign in again so that your things keep being saved.' : 'Sign in to make new recordings, and to keep your voice and confessions safe.'}</p>
+      <GoogleButton />
+      {!account && <button type="button" onClick={() => { localStorage.setItem(NOT_NOW_KEY, '1'); setLater(true); }} className="mt-2 min-h-11 px-4 text-sm font-medium text-slate-600 dark:text-brand-text-muted hover:underline">Not now</button>}
+    </section>
   );
 }
 

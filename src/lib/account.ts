@@ -3,14 +3,10 @@
 import { useSyncExternalStore } from 'react';
 import { App as PhoneApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
-import { createClient, type User } from '@supabase/supabase-js';
+import type { User } from '@supabase/supabase-js';
 import { isApp, Problem, problemText } from './api';
 import { merge, removeSnapshot, same, takeSnapshot, writeSnapshot, type Snapshot } from './accountData';
-
-// Both are public by design. What keeps people's things apart is the rules in supabase/setup.sql.
-const supabase = createClient('https://rdhwyrozvhgocgwfatpf.supabase.co', 'sb_publishable_Ip7mjzJ6yYOlCmz6QADGWw_V0k1i3kK', {
-  auth: { flowType: 'pkce', detectSessionInUrl: false, storageKey: 'faithcom-auth' },
-});
+import { supabase } from './supabase';
 
 /** Also in AndroidManifest.xml and in Supabase's list of redirect addresses. */
 const APP_RETURN = 'com.faithcom.app://auth';
@@ -43,7 +39,7 @@ function readAccount(): Account | null {
   }
 }
 
-let state: State = { account: null, busy: false, problem: null };
+let state: State = { account: readAccount(), busy: false, problem: null };
 const listeners = new Set<() => void>();
 function show(change: Partial<State>) {
   state = { ...state, ...change };
@@ -232,7 +228,6 @@ export function startAccount(with_: Hooks) {
   hooks = with_;
   if (started) return;
   started = true;
-  show({ account: readAccount() });
 
   supabase.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT' && !leaving && state.account) keepAccount({ ...state.account, ended: true });

@@ -64,6 +64,7 @@ Constraints:
 - Functionality first, with a simple interface that leaves little to adjust.
 - API keys stay in `.env`, never in code or logs.
 - Accounts are optional and use Google sign-in through Supabase (`src/lib/account.ts`, `supabase/setup.sql`). An account keeps the name, confessions, notes, bookmarks, counts, settings and voice link. Recordings, own sounds and searches stay on the device. Without an account everything does.
+- Making new recordings needs an account. The voice server is a Supabase function (`supabase/functions/voice`), with daily limits for each person and for everyone together in `supabase/voice.sql`. No computer has to be running.
 
 Terminology: "confession" means a faith declaration spoken aloud, not an admission of sin.
 

@@ -2,7 +2,7 @@
 // every recording of the listener's voice, and the Bible text they have opened.
 import { tidyReading } from './tidyReading';
 import { Delivery, directText } from './voiceStyle';
-import { askVoiceServer } from './api';
+import { askVoiceServer, isHosted } from './api';
 
 export interface VoiceRequest {
   endpoint: string;
@@ -83,7 +83,8 @@ async function findOrMake(r: VoiceRequest, key: string): Promise<string> {
   } catch (e) {
     console.error('Could not look for a saved recording', e);
   }
-  const { endpoint, ...body } = r;
+  const { endpoint, ...rest } = r;
+  const body = isHosted(endpoint) ? { voiceId: r.voiceId, text: directText(r.text, r.style, r.stress) } : rest;
   const src: string = (await askVoiceServer(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).audioBase64;
   try {
     const blob = await (await fetch(src)).blob();

@@ -18,7 +18,7 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { BottomNav } from './components/BottomNav';
-import { AccountNotice } from './components/AccountPanel';
+import { AccountNotice, NeedsAccount } from './components/AccountPanel';
 import { startAccount } from './lib/account';
 import { closeLast, visit } from './lib/back';
 
@@ -44,7 +44,7 @@ export default function App() {
     const name = localStorage.getItem('faithcom-user-name');
     if (name) {
       const voiceId = localStorage.getItem('faithcom-voice-id') || localStorage.getItem('faithcom-fish-voice-id');
-      if (voiceId) {
+      if (voiceId || !localStorage.getItem('faithcom-account')) { // recording a voice needs an account; Home offers one
         navigateTo('home');
       } else {
         pages.current = [];
@@ -77,7 +77,7 @@ export default function App() {
       case 'home':
         return <Fragment key={restored}><HomeScreen onNavigate={navigateTo} /></Fragment>;
       case 'clone':
-        return <VoiceCloneScreen onNavigate={navigateTo} />;
+        return <NeedsAccount onNotNow={() => navigateTo('home')}><VoiceCloneScreen onNavigate={navigateTo} /></NeedsAccount>;
       case 'reading':
         return <ReadingScreen onNavigate={navigateTo} />;
       case 'confessions':

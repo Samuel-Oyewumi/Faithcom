@@ -1,6 +1,7 @@
 import { Menu, UserCircle, Play, BookOpen, Volume2 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { ScreenType } from '../types';
+import { SignInCard } from '../components/AccountPanel';
 import { getActivity } from '../lib/activity';
 import { bibleProvider } from '../lib/bibleProvider';
 import { getDailyVerse, getVerseText, readingHandoff, verseLabel } from '../lib/dailyVerse';
@@ -51,6 +52,8 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
           </p>
           {streak > 0 && <p className="text-sm text-brand-gold">{streak} day streak</p>}
         </div>
+
+        <SignInCard />
 
         {/* Hero Passage */}
         <div className="text-center mb-10 w-full max-w-md relative">
